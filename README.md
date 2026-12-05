@@ -40,10 +40,35 @@ protected folders then show as locked bubbles
 - The arrows button on top chooses who sits in the middle: biggest, newest, oldest, by name
 - While a scan runs the line at the bottom tells how far it is and which folder is being read. Click the line to
   see what every scanner thread reads. Stop keeps what was read. Folders still being read have a breathing ring
-- The next launch shows the last picture at once and refreshes it behind
+- The next launch shows the last picture at once and reads again only the folders that changed since
 - The window starts as a square around the bubble. Move and resize it as you like, the bubbles refit and the size is
   remembered; Window -> Fit to Bubble (Cmd-Option-0) brings the square back
 - Cmd-R reads the folder on screen again; at the top level it scans the whole disk (also Cmd-Shift-R anywhere)
+
+## Always fresh
+
+- The picture follows the disk by itself: a new, changed or removed file shows within seconds, no rescan needed. The
+  line at the bottom says "Up to date · changes on the disk show by themselves"
+- After a day or a week the app asks macOS what changed while it was closed and reads only those folders. Cmd-Shift-R
+  still scans everything
+- Settings -> "Follow changes on the disk" turns this off
+- One folder or another disk: `ohmybubbles ~/Downloads`, or File -> Scan Folder... (Cmd-O), or drop a folder on the
+  window. It opens in a window of its own
+- Find by name: the magnifier or Cmd-F, type a part of the name, click a result to see it among its neighbours.
+  Files under 1 MB are not found by name
+- The folder as a list: the list button or Cmd-Option-L. Click a column to sort, click a row to mark its bubble,
+  double click to open. VoiceOver reads this list
+
+## Settings
+
+Cmd-, opens them. Every choice works at once and is remembered
+
+- General: language (English or Russian, the whole app follows without a restart), appearance (Auto follows the Mac,
+  Light, Dark), colors of the bubbles (Ocean, Sunset, Forest, Mono, Candy - each has a light and a dark set), bubbles
+  per level, open at the folder you were in
+- Scanning: scanner threads, follow changes on the disk, limited mode (never asks for Full Disk Access)
+- Removal: to the Trash or away for good
+- Advanced: clear the cache of the last scan, show the removal log in Finder
 
 ## Select many things
 
@@ -92,11 +117,12 @@ protected folders then show as locked bubbles
 
 ## Status
 
-Release 1.0 "Select": everything above
+Release 1.1 "Fresh": everything above
 
 | Release | What you get |
 |---|---|
-| 1.1 Fresh | live updates, open any folder, search, Russian |
+| 1.2 Suggest | what is safe to remove, in plain words |
+| 1.3 Duplicates | files you have more than once |
 | 2.0 Quick Look | preview files like Finder |
 | 3.0 Inside archives | see what is inside a zip without unpacking it |
 

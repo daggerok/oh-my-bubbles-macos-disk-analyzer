@@ -8,9 +8,6 @@ APP="dist/Oh my Bubbles.app"
 BIN_DIR="${PREFIX:-$HOME/.local/bin}"
 
 mkdir -p "$HOME/Applications" "$BIN_DIR"
-# the app was called "Oh my Bubble" until 2026-12-04: its old copy and the old launcher link go, exactly these two paths
-rm -rf "$HOME/Applications/Oh my Bubble.app"
-if [ -L "$HOME/.local/bin/ohmybubble" ]; then rm -f "$HOME/.local/bin/ohmybubble"; fi
 rm -rf "$HOME/Applications/Oh my Bubbles.app"
 cp -R "$APP" "$HOME/Applications/"
 ln -sf "$(pwd)/scripts/ohmybubbles" "$BIN_DIR/ohmybubbles"

@@ -24,15 +24,15 @@ public struct ScanProgress: Sendable, Equatable {
     /// "about 62%", "62%", "" when the percent is unknown
     public var text: String {
         guard let percent else { return "" }
-        return (isApproximate && percent < 100 ? "about " : "") + "\(percent)%"
+        return isApproximate && percent < 100 ? tr("about %@", "\(percent)%") : "\(percent)%"
     }
 
     /// "14 s", "2 min 05 s"
     public static func elapsed(_ seconds: Double) -> String {
         let whole = max(Int(seconds), 0)
-        if whole < 60 { return "\(whole) s" }
+        if whole < 60 { return tr("%lld s", whole) }
         let rest = whole % 60
-        return "\(whole / 60) min \(rest < 10 ? "0" : "")\(rest) s"
+        return tr("%lld min %@ s", whole / 60, (rest < 10 ? "0" : "") + String(rest))
     }
 }
 

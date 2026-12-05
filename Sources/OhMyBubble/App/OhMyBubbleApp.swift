@@ -19,51 +19,62 @@ struct OhMyBubbleApp: App {
         .defaultPosition(.center)
         .commands {
             CommandGroup(after: .toolbar) {
-                Button("Back") { state.goBack() }
+                Button(tr("Back")) { state.goBack() }
                     .keyboardShortcut("[", modifiers: .command)
                     .disabled(!state.canGoBack)
-                Button("Forward") { state.goForward() }
+                Button(tr("Forward")) { state.goForward() }
                     .keyboardShortcut("]", modifiers: .command)
                     .disabled(!state.canGoForward)
-                Button("Enclosing Folder") { state.goUp() }
+                Button(tr("Enclosing Folder")) { state.goUp() }
                     .keyboardShortcut(.upArrow, modifiers: .command)
                     .disabled(state.location == .disk)
-                Button("Open") { state.openFocused() }
+                Button(tr("Open")) { state.openFocused() }
                     .keyboardShortcut(.downArrow, modifiers: .command)
                     .disabled(state.location != .disk && state.focus == nil)
                 Divider()
-                Picker("Sort", selection: Bindable(state).sort) {
+                Picker(tr("Sort"), selection: Bindable(state).sort) {
                     ForEach(SortMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Button(state.location.path.isEmpty ? "Scan the Disk Again" : "Read This Folder Again") { state.rescan() }
+                Button(state.location.path.isEmpty ? tr("Scan the Disk Again") : tr("Read This Folder Again")) { state.rescan() }
                     .keyboardShortcut("r", modifiers: .command)
-                Button("Scan the Whole Disk Again") { state.rescanAll() }
+                Button(tr("Scan the Whole Disk Again")) { state.rescanAll() }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Divider()
             }
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) {
+                Button(tr("Scan Folder...")) { state.chooseFolder() }
+                    .keyboardShortcut("o", modifiers: .command)
+            }
+            CommandGroup(after: .textEditing) {
+                Button(tr("Find by Name")) { state.toggleSearch() }
+                    .keyboardShortcut("f", modifiers: .command)
+            }
+            CommandGroup(after: .sidebar) {
+                Button(state.showsList ? tr("Hide List") : tr("Show List")) { state.showsList.toggle() }
+                    .keyboardShortcut("l", modifiers: [.command, .option])
+            }
             CommandGroup(after: .windowSize) {
-                Button("Fit to Bubble") { WindowFit.fit(state.canvas) }
+                Button(tr("Fit to Bubble")) { WindowFit.fit(state.canvas) }
                     .keyboardShortcut("0", modifiers: [.command, .option])
             }
             CommandGroup(replacing: .undoRedo) {
-                Button("Undo Remove") { state.undo() }
+                Button(tr("Undo Remove")) { state.undo() }
                     .keyboardShortcut("z", modifiers: .command)
                     .disabled(!state.canUndo)
             }
             CommandGroup(replacing: .pasteboard) {
-                Button("Copy Path") { state.copyCurrentPath() }
+                Button(tr("Copy Path")) { state.copyCurrentPath() }
                     .keyboardShortcut("c", modifiers: .command)
                     .disabled(state.currentItem == nil)
                 Divider()
-                Button("Select All") { state.selectAll() }
+                Button(tr("Select All")) { state.selectAll() }
                     .keyboardShortcut("a", modifiers: .command)
                     .disabled(state.location == .disk)
-                Button("Clear Selection") { state.clearSelection() }
+                Button(tr("Clear Selection")) { state.clearSelection() }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(state.selection.isEmpty)
                 Divider()
-                Button(state.selection.isEmpty ? "Remove..." : "Remove Selected...") { state.removeCurrent() }
+                Button(state.selection.isEmpty ? tr("Remove...") : tr("Remove Selected...")) { state.removeCurrent() }
                     .keyboardShortcut(.delete, modifiers: .command)
                     .disabled(state.selection.isEmpty && state.currentItem == nil)
             }
@@ -89,10 +100,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 extension SortMode {
     var title: String {
         switch self {
-        case .size: "Biggest in the middle"
-        case .newest: "Newest in the middle"
-        case .oldest: "Oldest in the middle"
-        case .name: "By name"
+        case .size: tr("Biggest in the middle")
+        case .newest: tr("Newest in the middle")
+        case .oldest: tr("Oldest in the middle")
+        case .name: tr("By name")
         }
     }
 }

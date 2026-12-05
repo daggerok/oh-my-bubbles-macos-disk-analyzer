@@ -46,46 +46,46 @@ public struct ProtectionPolicy: Sendable {
 
     public func verdict(path original: String, flags: NodeFlags = [], readOnlyVolume: Bool = false) -> Protection {
         var path = original.count > 1 && original.hasSuffix("/") ? String(original.dropLast()) : original
-        guard path.hasPrefix("/") else { return .blocked("Not a full path") }
+        guard path.hasPrefix("/") else { return .blocked(tr("Not a full path")) }
         if path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == ".." || $0 == "." }) {
-            return .blocked("Not a plain path")
+            return .blocked(tr("Not a plain path"))
         }
         // the Data volume shows the same folders as "/" does
-        if path == PathDisplay.dataVolume { return .blocked("The disk itself") }
+        if path == PathDisplay.dataVolume { return .blocked(tr("The disk itself")) }
         if path.hasPrefix(PathDisplay.dataVolume + "/") { path = String(path.dropFirst(PathDisplay.dataVolume.count)) }
         let name = path.split(separator: "/").last.map(String.init) ?? ""
 
-        if !flags.isDisjoint(with: [.synthetic, .aggregate]) { return .blocked("Not a single file or folder") }
-        if flags.contains(.mountPoint) { return .blocked("Another volume is mounted here") }
-        if flags.contains(.restricted) { return .blocked("Protected by macOS") }
-        if flags.contains(.dataless) { return .blocked("In iCloud: removing it here would remove it from iCloud too") }
-        if flags.contains(.locked) { return .blocked("Not scanned yet: give Full Disk Access first") }
-        if readOnlyVolume { return .blocked("The volume is read only") }
-        if path == "/" { return .blocked("The disk itself") }
-        for system in ["/System", "/bin", "/sbin"] where Self.isAt(path, system) { return .blocked("Part of macOS") }
+        if !flags.isDisjoint(with: [.synthetic, .aggregate]) { return .blocked(tr("Not a single file or folder")) }
+        if flags.contains(.mountPoint) { return .blocked(tr("Another volume is mounted here")) }
+        if flags.contains(.restricted) { return .blocked(tr("Protected by macOS")) }
+        if flags.contains(.dataless) { return .blocked(tr("In iCloud: removing it here would remove it from iCloud too")) }
+        if flags.contains(.locked) { return .blocked(tr("Not scanned yet: give Full Disk Access first")) }
+        if readOnlyVolume { return .blocked(tr("The volume is read only")) }
+        if path == "/" { return .blocked(tr("The disk itself")) }
+        for system in ["/System", "/bin", "/sbin"] where Self.isAt(path, system) { return .blocked(tr("Part of macOS")) }
         if path == "/usr" || (Self.isAt(path, "/usr") && !path.hasPrefix("/usr/local/") && path != "/usr/local") {
-            return .blocked("Part of macOS")
+            return .blocked(tr("Part of macOS"))
         }
-        if Self.isAt(path, "/private/var/vm") { return .blocked("Swap and sleep image of macOS") }
-        if Self.rootStores.contains(path) { return .blocked("A system store of the disk") }
-        if Self.containers.contains(path) { return .blocked("A standard folder: remove what is inside it instead") }
+        if Self.isAt(path, "/private/var/vm") { return .blocked(tr("Swap and sleep image of macOS")) }
+        if Self.rootStores.contains(path) { return .blocked(tr("A system store of the disk")) }
+        if Self.containers.contains(path) { return .blocked(tr("A standard folder: remove what is inside it instead")) }
         if !home.isEmpty, home != "/" {
-            if path == home { return .blocked("Your home folder: remove what is inside it instead") }
-            if Self.isAt(path, home + "/.Trash") { return .blocked("Already in the Trash: empty the Trash in Finder") }
+            if path == home { return .blocked(tr("Your home folder: remove what is inside it instead")) }
+            if Self.isAt(path, home + "/.Trash") { return .blocked(tr("Already in the Trash: empty the Trash in Finder")) }
             for folder in Self.homeFolders where path == home + "/" + folder {
-                return .blocked("A standard folder: remove what is inside it instead")
+                return .blocked(tr("A standard folder: remove what is inside it instead"))
             }
         }
         if !appPath.isEmpty, Self.isAt(path, appPath) || Self.isAt(appPath, path) {
-            return .blocked("Oh my Bubbles itself")
+            return .blocked(tr("Oh my Bubbles itself"))
         }
 
-        if name == "Docker.raw" { return .warning("Docker.raw holds all Docker images and containers") }
-        if name.hasSuffix(".photoslibrary") { return .warning("This is a Photos library with all its pictures") }
-        if name == ".git" { return .warning("A .git folder holds the whole history of its project") }
-        if path.contains(".app/") { return .warning("A file inside an app: remove the whole app instead") }
+        if name == "Docker.raw" { return .warning(tr("Docker.raw holds all Docker images and containers")) }
+        if name.hasSuffix(".photoslibrary") { return .warning(tr("This is a Photos library with all its pictures")) }
+        if name == ".git" { return .warning(tr("A .git folder holds the whole history of its project")) }
+        if path.contains(".app/") { return .warning(tr("A file inside an app: remove the whole app instead")) }
         if !home.isEmpty, Self.parent(of: path) == home + "/Library" {
-            return .warning("A folder of your Library: apps keep their data and settings here")
+            return .warning(tr("A folder of your Library: apps keep their data and settings here"))
         }
         return .allowed
     }

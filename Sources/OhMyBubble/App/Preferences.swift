@@ -20,42 +20,85 @@ enum Preferences {
     enum Onboarding: String { case unanswered, notNow, granted }
 
     private static let store = UserDefaults.standard
+    /// A check of the app (`--demo`, `--smoke`) changes choices to show them: none of that is kept
+    static var keepsNothing = false
+
+    private static func write(_ value: Any?, forKey key: String) {
+        if !keepsNothing { store.set(value, forKey: key) }
+    }
 
     static var theme: Theme {
         get { Theme(rawValue: store.string(forKey: "theme") ?? "") ?? .system }
-        set { store.set(newValue.rawValue, forKey: "theme") }
+        set { write(newValue.rawValue, forKey: "theme") }
+    }
+
+    /// English unless Russian was chosen in Settings
+    static var language: Strings.Language {
+        get { Strings.Language(rawValue: store.string(forKey: "language") ?? "") ?? .english }
+        set {
+            write(newValue.rawValue, forKey: "language")
+            // the menus macOS itself names (Edit, Window, Services) follow from the next launch
+            write([newValue.code], forKey: "AppleLanguages")
+        }
+    }
+
+    static var scheme: BubbleScheme {
+        get { BubbleScheme(rawValue: store.string(forKey: "scheme") ?? "") ?? .ocean }
+        set { write(newValue.rawValue, forKey: "scheme") }
+    }
+
+    /// The app opens where it was closed, not at the disk
+    static var opensLastFolder: Bool {
+        get { store.object(forKey: "opensLastFolder") == nil ? true : store.bool(forKey: "opensLastFolder") }
+        set { write(newValue, forKey: "opensLastFolder") }
+    }
+
+    static var limitedMode: Bool {
+        get { store.bool(forKey: "limitedMode") }
+        set { write(newValue, forKey: "limitedMode") }
     }
 
     static var sort: SortMode {
         get { SortMode(rawValue: store.string(forKey: "sort") ?? "") ?? .size }
-        set { store.set(newValue.rawValue, forKey: "sort") }
+        set { write(newValue.rawValue, forKey: "sort") }
     }
 
     static var onboarding: Onboarding {
         get { Onboarding(rawValue: store.string(forKey: "onboarding") ?? "") ?? .unanswered }
-        set { store.set(newValue.rawValue, forKey: "onboarding") }
+        set { write(newValue.rawValue, forKey: "onboarding") }
     }
 
     /// Remove for good instead of moving to the Trash; the switch of the first removal dialog
     static var permanent: Bool {
         get { store.bool(forKey: "permanent") }
-        set { store.set(newValue, forKey: "permanent") }
+        set { write(newValue, forKey: "permanent") }
+    }
+
+    /// Changes on the disk show by themselves (FSEvents), also those made while the app was closed
+    static var keepsFresh: Bool {
+        get { store.object(forKey: "keepsFresh") == nil ? true : store.bool(forKey: "keepsFresh") }
+        set { write(newValue, forKey: "keepsFresh") }
+    }
+
+    static var showsList: Bool {
+        get { store.bool(forKey: "showsList") }
+        set { write(newValue, forKey: "showsList") }
     }
 
     static var showsActivity: Bool {
         get { store.bool(forKey: "showsActivity") }
-        set { store.set(newValue, forKey: "showsActivity") }
+        set { write(newValue, forKey: "showsActivity") }
     }
 
     /// 0 means "one per performance core"
     static var threads: Int {
         get { store.integer(forKey: "threads") }
-        set { store.set(newValue, forKey: "threads") }
+        set { write(newValue, forKey: "threads") }
     }
 
     static var bubbleLimit: Int {
         get { store.object(forKey: "bubbleLimit") == nil ? 250 : min(max(store.integer(forKey: "bubbleLimit"), 20), 1000) }
-        set { store.set(newValue, forKey: "bubbleLimit") }
+        set { write(newValue, forKey: "bubbleLimit") }
     }
 
     static var lastLocation: Location {
@@ -65,7 +108,7 @@ enum Preferences {
             else { return .disk }
             return location
         }
-        set { store.set(try? JSONEncoder().encode(newValue), forKey: "lastLocation") }
+        set { write(try? JSONEncoder().encode(newValue), forKey: "lastLocation") }
     }
 
     static var effectiveThreads: Int { threads > 0 ? min(threads, 32) : effectiveThreadsWhenAutomatic }
@@ -76,6 +119,19 @@ enum Preferences {
         // performance cores; 12 threads measured slower than 8 on a 12 core Mac (docs/benchmarks.md)
         if sysctlbyname("hw.perflevel0.physicalcpu", &cores, &size, nil, 0) == 0, cores > 0 { return Int(cores) }
         return max(ProcessInfo.processInfo.activeProcessorCount / 2, 2)
+    }
+}
+
+/// Reads the two tables of the bundle. A bare binary (swift run) has no bundle and speaks English, the keys
+@MainActor
+enum Localization {
+    static func load() {
+        for language in Strings.Language.allCases {
+            guard let file = Bundle.main.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language.code),
+                let data = try? Data(contentsOf: file), let table = Strings.parse(data)
+            else { continue }
+            Strings.load(table, for: language)
+        }
     }
 }
 
@@ -128,7 +184,15 @@ struct LaunchOptions {
             case "--demo":
                 options.demo = value()
                 options.dryRun = options.demo != "remove" && options.demo != "select-remove"
-            default: break
+            default:
+                let argument = arguments[index]
+                if argument.hasPrefix("-") {
+                    // a setting given the AppKit way ("-theme dark"): its value is not a folder
+                    if index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") { index += 1 }
+                } else if options.root == nil {
+                    // `ohmybubbles ~/Downloads`: that folder instead of the disk
+                    options.root = argument
+                }
             }
             index += 1
         }

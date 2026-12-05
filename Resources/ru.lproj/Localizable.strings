@@ -1,0 +1,284 @@
+/* Russian. The key is the English text; "key|one", "key|few", "key|many" are the forms for a count */
+
+
+/* menu bar */
+"Back" = "Назад";
+"Forward" = "Вперёд";
+"Enclosing Folder" = "Родительская папка";
+"Open" = "Открыть";
+"Sort" = "Порядок";
+"Scan the Disk Again" = "Сканировать диск заново";
+"Read This Folder Again" = "Прочитать эту папку заново";
+"Scan the Whole Disk Again" = "Сканировать весь диск заново";
+"Scan Folder..." = "Сканировать папку...";
+"Find by Name" = "Найти по имени";
+"Hide List" = "Скрыть список";
+"Show List" = "Показать список";
+"Fit to Bubble" = "Подогнать окно под пузырь";
+"Undo Remove" = "Отменить удаление";
+"Copy Path" = "Скопировать путь";
+"Select All" = "Выбрать все";
+"Clear Selection" = "Снять выбор";
+"Remove Selected..." = "Удалить выбранное...";
+"Remove..." = "Удалить...";
+"Biggest in the middle" = "Самые большие в центре";
+"Newest in the middle" = "Самые новые в центре";
+"Oldest in the middle" = "Самые старые в центре";
+"By name" = "По имени";
+"Choose a folder or a disk to see as bubbles" = "Выберите папку или диск, чтобы увидеть их пузырями";
+"Scan" = "Сканировать";
+
+/* toolbar and breadcrumb */
+"Back (Cmd-[)" = "Назад (Cmd-[)";
+"Forward (Cmd-])" = "Вперёд (Cmd-])";
+"Dry run" = "Пробный запуск";
+"Started with --dry-run: removals are only written to the log, nothing is touched" = "Запущено с --dry-run: удаления только записываются в журнал, ничего не затрагивается";
+"Limited scan: protected folders are locked. Click to give Full Disk Access" = "Ограниченное сканирование: защищённые папки закрыты. Нажмите, чтобы дать полный доступ к диску";
+"Who sits in the middle" = "Кто в центре";
+"Find by name in this folder (Cmd-F)" = "Найти по имени в этой папке (Cmd-F)";
+"The folder as a list (Cmd-Option-L)" = "Папка списком (Cmd-Option-L)";
+"Scan the disk again (Cmd-R)" = "Сканировать диск заново (Cmd-R)";
+"Read this folder again (Cmd-R)" = "Прочитать эту папку заново (Cmd-R)";
+"The whole disk" = "Весь диск";
+"smaller items" = "мелкие объекты";
+"%@ available" = "Доступно: %@";
+"%@ used of %@" = "Занято %@ из %@";
+"%@ used of %@. %@ available: %@ free now, %@ purgeable" = "Занято %@ из %@. Доступно: %@, из них свободно сейчас %@, можно освободить %@";
+"This Mac has no Metal device, the bubbles cannot be drawn" = "На этом Mac нет устройства Metal, пузыри нельзя нарисовать";
+
+/* status line and activity panel */
+"Waiting for your answer" = "Ждём вашего ответа";
+"Showing scan from %@ · checking what changed..." = "Показан скан: %@ · проверяем, что изменилось...";
+"Reading %@ again... %@" = "Читаем %@ заново... %@";
+"Showing scan from %@ · refreshing... %@" = "Показан скан: %@ · обновляем... %@";
+"Scanning... %@" = "Сканируем... %@";
+"Refresh stopped · showing scan from %@" = "Обновление остановлено · показан скан: %@";
+"Scan stopped · the picture is partial" = "Сканирование остановлено · картина неполная";
+"Up to date" = "Актуально";
+"Up to date · changes on the disk show by themselves" = "Актуально · изменения на диске появляются сами";
+"Scanned %@" = "Просканировано: %@";
+"%@ · %@ · %@ files" = "%@ · %@ · файлов: %@";
+"%@ items" = "Объектов: %@";
+"just now" = "только что";
+"%lld min ago" = "%lld мин назад";
+"%lld h ago" = "%lld ч назад";
+"%lld d ago" = "%lld дн назад";
+"Show what every scanner thread is reading" = "Показать, что читает каждый поток сканера";
+"Stop" = "Остановить";
+"Stop the scan and keep what was read" = "Остановить сканирование и оставить прочитанное";
+"%@ folders unreadable" = "Папок без доступа: %@";
+"Folders read" = "Папок прочитано";
+"Files read" = "Файлов прочитано";
+"Folders waiting" = "Папок в очереди";
+"Unreadable" = "Без доступа";
+"waiting" = "ждёт";
+"Stopped" = "Остановлено";
+"Done" = "Готово";
+"Could not be read: they need Full Disk Access or administrator rights" = "Не удалось прочитать: нужен полный доступ к диску или права администратора";
+"Could not be read: they need administrator rights" = "Не удалось прочитать: нужны права администратора";
+"Their sizes are unknown and count as hidden space" = "Их размеры неизвестны и входят в скрытое место";
+"and %lld more" = "и ещё %lld";
+"about %@" = "около %@";
+"%lld s" = "%lld с";
+"%lld min %@ s" = "%lld мин %@ с";
+
+/* sizes */
+"%lld bytes|one" = "%lld байт";
+"%lld bytes|few" = "%lld байта";
+"%lld bytes|many" = "%lld байт";
+"KB" = "КБ";
+"MB" = "МБ";
+"GB" = "ГБ";
+"TB" = "ТБ";
+"PB" = "ПБ";
+
+/* bubbles on the canvas */
+"%@ smaller items|one" = "%@ мелкий объект";
+"%@ smaller items|few" = "%@ мелких объекта";
+"%@ smaller items|many" = "%@ мелких объектов";
+"Hidden space" = "Скрытое место";
+"Other system volumes" = "Другие системные тома";
+
+/* hover card */
+"On disk" = "На диске";
+"Logical size" = "Логический размер";
+", sparse" = ", разреженный";
+"Files inside" = "Файлов внутри";
+"Modified" = "Изменён";
+"Cannot be removed: %@" = "Нельзя удалить: %@";
+"Show Contents" = "Показать содержимое";
+"Show in Finder" = "Показать в Finder";
+"Show Package Contents" = "Показать содержимое пакета";
+"Deselect" = "Снять выбор";
+"Select" = "Выбрать";
+"Add it to the selection (also Cmd-click or X)" = "Добавить в выбранное (также Cmd-клик или X)";
+"The sealed system volume. Read only, nothing here can be removed" = "Запечатанный системный том. Только чтение, здесь ничего нельзя удалить";
+"Swap, Preboot, Recovery and Update volumes of this disk" = "Тома Swap, Preboot, Recovery и Update этого диска";
+"Used space no folder accounts for: local snapshots, folders that could not be read, file system data" = "Занятое место, которое не относится ни к одной папке: локальные снимки, папки без доступа, данные файловой системы";
+"Too small to draw one by one. Click to see them" = "Слишком малы, чтобы рисовать по одному. Нажмите, чтобы увидеть их";
+"A clone: it shares its space with other copies of the same data. The space is counted once, at one of the copies" = "Клон: делит место с другими копиями тех же данных. Место считается один раз, у одной из копий";
+"A hard link: one of several names of the same file. The space is counted once" = "Жёсткая ссылка: одно из нескольких имён одного файла. Место считается один раз";
+"Could not be read: needs Full Disk Access" = "Не удалось прочитать: нужен полный доступ к диску";
+"Could not be read: needs administrator rights" = "Не удалось прочитать: нужны права администратора";
+"Not opened in limited mode. Give Full Disk Access to see inside" = "Не открыто в ограниченном режиме. Дайте полный доступ к диску, чтобы увидеть содержимое";
+"Another volume is mounted here, it is not part of this disk" = "Здесь подключён другой том, он не входит в этот диск";
+"In iCloud, not on this Mac" = "В iCloud, не на этом Mac";
+"Protected by macOS" = "Защищено macOS";
+"A package: Finder shows it as one item" = "Пакет: Finder показывает его как один объект";
+"A package: Finder shows it as one item. Click for its actions" = "Пакет: Finder показывает его как один объект. Нажмите, чтобы увидеть действия";
+
+/* access card */
+"Let Oh my Bubbles see the whole disk" = "Разрешите Oh my Bubbles видеть весь диск";
+"Turn on the switch next to Oh my Bubbles in Full Disk Access, then press Relaunch" = "Включите переключатель рядом с Oh my Bubbles в разделе «Полный доступ к диску», затем нажмите «Перезапустить»";
+"Without Full Disk Access macOS hides Documents, Desktop, Mail, Photos and other folders, and the picture has holes. You turn it on once in System Settings, the app never asks again. Nothing leaves this Mac" = "Без полного доступа к диску macOS скрывает Документы, Рабочий стол, Почту, Фото и другие папки, и в картине остаются дыры. Вы включаете его один раз в Системных настройках, приложение больше не спросит. Ничего не покидает этот Mac";
+"Not now" = "Не сейчас";
+"Open System Settings" = "Открыть Системные настройки";
+"Relaunch" = "Перезапустить";
+"Not now scans what is allowed and shows the protected folders as locked bubbles" = "«Не сейчас» сканирует то, что разрешено, и показывает защищённые папки закрытыми пузырями";
+
+/* settings */
+"Appearance" = "Оформление";
+"Light" = "Светлое";
+"Dark" = "Тёмное";
+"Language" = "Язык";
+"Follow changes on the disk" = "Следить за изменениями на диске";
+"New, changed and removed files show by themselves, also those from the time the app was closed. Off: the picture changes only when you scan" = "Новые, изменённые и удалённые файлы появляются сами, в том числе за время, пока приложение было закрыто. Выключено: картина меняется только при сканировании";
+"Bubbles per level" = "Пузырей на уровне";
+"Scanner threads" = "Потоки сканера";
+"Automatic (%lld)" = "Автоматически (%lld)";
+"Last scan on disk" = "Последний скан на диске";
+"Cleared" = "Очищено";
+"Clear cache" = "Очистить кэш";
+"The cache lists the names of all files so the next launch is instant. It stays in your Library/Caches folder and never leaves this Mac" = "В кэше лежат имена всех файлов, чтобы следующий запуск был мгновенным. Он хранится в папке Library/Caches и не покидает этот Mac";
+
+/* list and search */
+"Name" = "Имя";
+"Size" = "Размер";
+"Files" = "Файлы";
+"Items of this folder" = "Объекты этой папки";
+"Find by name in this folder" = "Найти по имени в этой папке";
+"Close (Esc)" = "Закрыть (Esc)";
+"Nothing found. Files under 1 MB are not searched by name" = "Ничего не найдено. Файлы меньше 1 МБ по имени не ищутся";
+
+/* selection tray */
+"Review" = "Просмотр";
+"The selected items, biggest first" = "Выбранные объекты, самые большие первыми";
+"Clear" = "Сбросить";
+"Remove the selected items (Cmd-Delete). Asks twice" = "Удалить выбранные объекты (Cmd-Delete). Спросит дважды";
+"will free about %@" = "освободит около %@";
+"counting what it will free..." = "считаем, сколько освободится...";
+"%lld items|one" = "%lld объект";
+"%lld items|few" = "%lld объекта";
+"%lld items|many" = "%lld объектов";
+"%@ selected · %@ on disk · %@" = "Выбрано - %@ · на диске %@ · %@";
+"%lld selected items|one" = "Выбран %lld объект";
+"%lld selected items|few" = "Выбрано %lld объекта";
+"%lld selected items|many" = "Выбрано %lld объектов";
+"Take it out of the selection" = "Убрать из выбранного";
+" · %lld inside not selected" = " · не выбрано внутри: %lld";
+"Show it in its folder" = "Показать в его папке";
+
+/* removal dialogs */
+"Are you sure?" = "Вы уверены?";
+"Nothing here can be removed" = "Здесь ничего нельзя удалить";
+"Do you want to remove \"%@\"?" = "Удалить «%@»?";
+"Do you want to remove %lld items?|one" = "Удалить %lld объект?";
+"Do you want to remove %lld items?|few" = "Удалить %lld объекта?";
+"Do you want to remove %lld items?|many" = "Удалить %lld объектов?";
+"Dry run: nothing will be touched" = "Пробный запуск: ничего не будет затронуто";
+"Cancel" = "Отменить";
+"Yes, I want to remove" = "Да, удалить";
+"Yes, I'm sure" = "Да, я уверен";
+"%@. This cannot be undone" = "%@. Это нельзя отменить";
+"%@ after you empty the Trash" = "%@ после очистки Корзины";
+"%@ is shared with copies you keep and stays on disk" = "%@ общие с копиями, которые вы оставляете, и останутся на диске";
+"%@ on disk. Counting what will be freed..." = "%@ на диске. Считаем, сколько освободится...";
+"%@ on disk. About %@ will be freed" = "%@ на диске. Освободится около %@";
+"%lld items are protected and stay|one" = "%lld объект защищён и останется";
+"%lld items are protected and stay|few" = "%lld объекта защищены и останутся";
+"%lld items are protected and stay|many" = "%lld объектов защищены и останутся";
+"Delete permanently instead of moving to the Trash" = "Удалить навсегда вместо перемещения в Корзину";
+"Nothing will be removed" = "Ничего не будет удалено";
+"%@, %@ will be deleted permanently. This cannot be undone" = "%@, %@ будет удалено навсегда. Это нельзя отменить";
+"%@, %@ will be moved to the Trash" = "%@, %@ будет перемещено в Корзину";
+"It will be at %@" = "Он окажется здесь: %@";
+"%lld items stay where they are|one" = "%lld объект останется на месте";
+"%lld items stay where they are|few" = "%lld объекта останутся на месте";
+"%lld items stay where they are|many" = "%lld объектов останутся на месте";
+"%@: %@" = "%@: %@";
+
+/* toasts */
+"and %lld more not removed" = "и ещё не удалено: %lld";
+"Undo" = "Отменить";
+"Close" = "Закрыть";
+"Nothing was removed" = "Ничего не удалено";
+"Dry run: %@ would be moved to the Trash (%@), nothing was touched" = "Пробный запуск: %@ было бы перемещено в Корзину (%@), ничего не затронуто";
+"Dry run: %@ would be deleted permanently (%@), nothing was touched" = "Пробный запуск: %@ было бы удалено навсегда (%@), ничего не затронуто";
+"Written to removals.jsonl in %@" = "Записано в removals.jsonl в %@";
+"Moved %@ to the Trash · %@ will be freed when you empty it" = "Перемещено в Корзину: %@ · %@ освободится после очистки Корзины";
+"Now at %@" = "Теперь здесь: %@";
+"Deleted %@ · %@ freed" = "Удалено: %@ · освобождено %@";
+"Nothing was put back" = "Ничего не возвращено";
+"Put back \"%@\"" = "Возвращено: «%@»";
+"Put back %lld items|one" = "Возвращён %lld объект";
+"Put back %lld items|few" = "Возвращено %lld объекта";
+"Put back %lld items|many" = "Возвращено %lld объектов";
+"\"%@\" cannot be selected for removal: %@" = "«%@» нельзя выбрать для удаления: %@";
+
+/* refusals and protection reasons */
+"Not a single file or folder" = "Это не отдельный файл или папка";
+"Not a full path" = "Путь неполный";
+"Not a plain path" = "Путь нестандартный";
+"The disk itself" = "Сам диск";
+"Another volume is mounted here" = "Здесь подключён другой том";
+"In iCloud: removing it here would remove it from iCloud too" = "В iCloud: удаление здесь удалит это и из iCloud";
+"Not scanned yet: give Full Disk Access first" = "Ещё не просканировано: сначала дайте полный доступ к диску";
+"The volume is read only" = "Том только для чтения";
+"Part of macOS" = "Часть macOS";
+"Swap and sleep image of macOS" = "Файл подкачки и образ сна macOS";
+"A system store of the disk" = "Системное хранилище диска";
+"A standard folder: remove what is inside it instead" = "Стандартная папка: лучше удалите то, что внутри";
+"Your home folder: remove what is inside it instead" = "Ваша домашняя папка: лучше удалите то, что внутри";
+"Already in the Trash: empty the Trash in Finder" = "Уже в Корзине: очистите Корзину в Finder";
+"Oh my Bubbles itself" = "Само приложение Oh my Bubbles";
+"Docker.raw holds all Docker images and containers" = "Docker.raw хранит все образы и контейнеры Docker";
+"This is a Photos library with all its pictures" = "Это медиатека Фото со всеми снимками";
+"A .git folder holds the whole history of its project" = "Папка .git хранит всю историю проекта";
+"A file inside an app: remove the whole app instead" = "Файл внутри приложения: лучше удалите приложение целиком";
+"A folder of your Library: apps keep their data and settings here" = "Папка вашей Библиотеки: здесь приложения хранят данные и настройки";
+"Outside %@: never removed in this mode" = "Вне %@: в этом режиме не удаляется";
+"No longer there" = "Его уже нет";
+"Changed since the scan: scan again first" = "Изменилось после сканирования: сначала просканируйте заново";
+"Needs administrator rights" = "Нужны права администратора";
+"No Trash for this volume" = "Для этого тома нет Корзины";
+"Already in the Trash at %@: empty the Trash or move it first" = "Уже в Корзине в %@: очистите Корзину или сначала переместите это";
+"The Trash is on another volume" = "Корзина находится на другом томе";
+"Removed, but the log could not be written: undo will not work" = "Удалено, но журнал записать не удалось: отмена не сработает";
+"Cannot create %@: %@" = "Не удалось создать %@: %@";
+"Outside %@" = "Вне %@";
+"Something else is at %@ now" = "Теперь в %@ уже что-то другое";
+"No longer in the Trash" = "Его уже нет в Корзине";
+"Deleted permanently" = "Удалено навсегда";
+
+/* settings */
+"General" = "Основные";
+"Auto" = "Авто";
+"Colors" = "Цвета";
+"Ocean" = "Океан";
+"Sunset" = "Закат";
+"Forest" = "Лес";
+"Mono" = "Моно";
+"Candy" = "Конфеты";
+"Open at the folder I was in" = "Открывать папку, на которой я остановился";
+"Limited mode" = "Ограниченный режим";
+"Never asks for Full Disk Access: scans what macOS allows and shows protected folders as locked bubbles. Works from the next scan" = "Не просит полный доступ к диску: сканирует то, что разрешает macOS, а защищённые папки показывает закрытыми пузырями. Действует со следующего сканирования";
+"Removal" = "Удаление";
+"Removed items go" = "Удалённое отправляется";
+"To the Trash" = "В Корзину";
+"Away for good" = "Насовсем";
+"In the Trash everything keeps its full path, so it can be put back. The app still asks twice" = "В Корзине всё сохраняет свой полный путь, поэтому это можно вернуть. Приложение всё равно спросит дважды";
+"Removed for good: it cannot be put back. The app still asks twice" = "Удаляется насовсем: вернуть будет нельзя. Приложение всё равно спросит дважды";
+"Advanced" = "Дополнительно";
+"Removal log" = "Журнал удалений";
+"What was removed, when and where it went. Undo reads it. It never leaves this Mac" = "Что было удалено, когда и куда попало. По нему работает отмена. Он не покидает этот Mac";
+"Scanning" = "Сканирование";

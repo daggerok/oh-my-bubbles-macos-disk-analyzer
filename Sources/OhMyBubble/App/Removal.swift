@@ -30,7 +30,7 @@ struct Toast: Equatable {
 
 extension AppState {
     func protection(of item: LevelItem) -> Protection {
-        guard let path = friendlyPath(of: item) else { return .blocked("Not a single file or folder") }
+        guard let path = friendlyPath(of: item) else { return .blocked(tr("Not a single file or folder")) }
         return remover.policy.verdict(path: path, flags: item.flags)
     }
 
@@ -101,22 +101,24 @@ extension AppState {
             let outcomes = await Task.detached { remover.remove(items, mode: mode) }.value
             let done = outcomes.filter { $0.error == nil }
             let size = done.reduce(0) { $0 + $1.size }
-            var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { "\(name(outcome.path)): \($0)" } })
-            let count = done.count == 1 ? "\"\(name(done[0].path))\"" : "\(done.count) items"
+            var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { tr("%@: %@", name(outcome.path), $0) } })
+            let count = done.count == 1 ? "\"\(name(done[0].path))\"" : trn("%lld items", done.count)
             if done.isEmpty {
-                toast.lines = ["Nothing was removed"]
+                toast.lines = [tr("Nothing was removed")]
             } else if remover.dryRun {
                 toast.lines = [
-                    "Dry run: \(count) would be \(mode == .trash ? "moved to the Trash" : "deleted permanently") (\(ByteFormat.string(size))), nothing was touched",
-                    "Written to removals.jsonl in \(shortPath(remover.log.folder))",
+                    mode == .trash
+                        ? tr("Dry run: %@ would be moved to the Trash (%@), nothing was touched", count, ByteFormat.string(size))
+                        : tr("Dry run: %@ would be deleted permanently (%@), nothing was touched", count, ByteFormat.string(size)),
+                    tr("Written to removals.jsonl in %@", shortPath(remover.log.folder)),
                 ]
             } else if mode == .trash {
-                toast.lines = ["Moved \(count) to the Trash · \(ByteFormat.string(size)) will be freed when you empty it"]
-                if let place = done[0].trash, done.count == 1 { toast.lines.append("Now at \(shortPath(place))") }
+                toast.lines = [tr("Moved %@ to the Trash · %@ will be freed when you empty it", count, ByteFormat.string(size))]
+                if let place = done[0].trash, done.count == 1 { toast.lines.append(tr("Now at %@", shortPath(place))) }
                 toast.offersUndo = true
             } else {
                 let measured = Self.freeBytes(at: root) - freeBefore
-                toast.lines = ["Deleted \(count) · \(measured > 0 ? ByteFormat.string(measured) : "about " + ByteFormat.string(size)) freed"]
+                toast.lines = [tr("Deleted %@ · %@ freed", count, measured > 0 ? ByteFormat.string(measured) : tr("about %@", ByteFormat.string(size)))]
             }
             show(toast)
             guard !remover.dryRun, !done.isEmpty else { return }
@@ -133,8 +135,8 @@ extension AppState {
         Task {
             let outcomes = await Task.detached { remover.undoLast() }.value
             let done = outcomes.filter { $0.error == nil }
-            var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { "\(name(outcome.path)): \($0)" } })
-            toast.lines = [done.isEmpty ? "Nothing was put back" : done.count == 1 ? "Put back \"\(name(done[0].path))\"" : "Put back \(done.count) items"]
+            var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { tr("%@: %@", name(outcome.path), $0) } })
+            toast.lines = [done.isEmpty ? tr("Nothing was put back") : done.count == 1 ? tr("Put back \"%@\"", name(done[0].path)) : trn("Put back %lld items", done.count)]
             show(toast)
             canUndo = remover.canUndo
             rescanFolders(done.compactMap { treePath(of: ProtectionPolicy.parent(of: $0.path)) })
@@ -206,14 +208,14 @@ extension AppState {
             entry.isEnabled = enabled
             menu.addItem(entry)
         }
-        if item.canOpen { add(item.isPackage ? "Show Package Contents" : "Open") { [weak self] in self?.open(item) } }
-        add("Show in Finder") { [weak self] in self?.showInFinder(item) }
-        add("Copy Path") { [weak self] in self?.copyPath(item) }
+        if item.canOpen { add(item.isPackage ? tr("Show Package Contents") : tr("Open")) { [weak self] in self?.open(item) } }
+        add(tr("Show in Finder")) { [weak self] in self?.showInFinder(item) }
+        add(tr("Copy Path")) { [weak self] in self?.copyPath(item) }
         menu.addItem(.separator())
         let verdict = protection(of: item)
         let chosen = selectionState(of: item) == .selected
-        add(chosen ? "Deselect" : "Select", enabled: chosen || !verdict.isBlocked) { [weak self] in self?.toggleSelection(item) }
-        add("Remove...", enabled: !verdict.isBlocked) { [weak self] in self?.requestRemoval(of: [item]) }
+        add(chosen ? tr("Deselect") : tr("Select"), enabled: chosen || !verdict.isBlocked) { [weak self] in self?.toggleSelection(item) }
+        add(tr("Remove..."), enabled: !verdict.isBlocked) { [weak self] in self?.requestRemoval(of: [item]) }
         if case .blocked(let reason) = verdict { add(reason, enabled: false) {} }
         NSMenu.popUpContextMenu(menu, with: event, for: canvas)
     }
@@ -243,6 +245,21 @@ extension AppState {
                 try? await Task.sleep(for: .seconds(1.2 * options.slow))
                 canvas.freeze = hold
                 goBack()
+            case "search":
+                showsSearch = true
+                searchText = "main"
+            case "settings": break // the window opens in ContentView
+            case "language":
+                // a check of the live switch: the other language and color scheme for a few seconds, then back
+                let (was, colors) = (language, scheme)
+                showsList = true
+                try? await Task.sleep(for: .seconds(2))
+                language = was == .english ? .russian : .english
+                scheme = .forest
+                try? await Task.sleep(for: .seconds(7))
+                language = was
+                scheme = colors
+            case "live": break // only keeps following the disk on while the window is covered (checks of live updates)
             case "panel":
                 showsActivity = true
                 justFinished = true

@@ -54,6 +54,28 @@ final class AppState {
             applyTheme()
         }
     }
+    /// Every text follows at once: views read it through `tr`, the canvas is drawn again here
+    var language: Strings.Language {
+        didSet {
+            guard language != oldValue else { return }
+            Preferences.language = language
+            Strings.use(language)
+            rebuild(animated: false)
+        }
+    }
+    var scheme: BubbleScheme {
+        didSet {
+            Preferences.scheme = scheme
+            rebuild(animated: true)
+        }
+    }
+    var opensLastFolder: Bool {
+        didSet { Preferences.opensLastFolder = opensLastFolder }
+    }
+    /// Never ask for Full Disk Access: scan what is allowed, protected folders are locked bubbles
+    var limitedMode: Bool {
+        didSet { Preferences.limitedMode = limitedMode }
+    }
     var bubbleLimit: Int {
         didSet {
             Preferences.bubbleLimit = bubbleLimit
@@ -78,6 +100,26 @@ final class AppState {
         didSet { Preferences.showsActivity = showsActivity }
     }
     private(set) var scannedAt: Date?
+    /// Asking the file system what changed while the app was closed, before anything is read again
+    var catchingUp = false
+    /// The scan that runs now only follows changes on the disk: it works quietly, no panel, no "Up to date"
+    var liveRun = false
+    var keepsFresh: Bool {
+        didSet {
+            Preferences.keepsFresh = keepsFresh
+            if keepsFresh { startWatching(since: nil) } else { stopWatching() }
+        }
+    }
+    /// The list of the folder on screen next to the bubbles
+    var showsList: Bool {
+        didSet { Preferences.showsList = showsList }
+    }
+    var showsSearch = false
+    var searchText = "" {
+        didSet { if searchText != oldValue { runSearch() } }
+    }
+    var searchHits: [SearchHit] = []
+    var searching = false
     private(set) var unreadable = 0
     private(set) var hasMetal = true
 
@@ -90,7 +132,28 @@ final class AppState {
     @ObservationIgnored private(set) var isBootDisk = true
     @ObservationIgnored private(set) var firmlinks: [String] = []
     @ObservationIgnored var remover: Remover
-    @ObservationIgnored private var rescanQueue: [[String]] = []
+    @ObservationIgnored private(set) var rescanQueue: [[String]] = []
+    /// Folders whose own list changed while what lies deeper did not: only the list is read again
+    @ObservationIgnored private var shallowQueue: [[String]] = []
+    /// For the list-only scan that runs now: the folders it leaves out, they keep what the picture has
+    @ObservationIgnored private var scopeKeeps: Set<String>?
+    var nothingQueued: Bool { rescanQueue.isEmpty && shallowQueue.isEmpty }
+    /// A folder read again is being put into the picture
+    @ObservationIgnored private(set) var grafting = false
+    /// Folders put into the picture the fast way since the tree was last compacted
+    @ObservationIgnored private var grafts = 0
+    @ObservationIgnored private var working: TreeBox?
+    @ObservationIgnored private var lastSave = Date.distantPast
+    @ObservationIgnored private var unsaved = false
+    @ObservationIgnored var watcher: ChangeWatcher?
+    @ObservationIgnored var pendingChanges = Set<[String]>()
+    @ObservationIgnored var applyingChanges = Set<[String]>()
+    /// The last event the watcher delivered, the one being applied, and the one the picture is true up to
+    @ObservationIgnored var seenEvent: UInt64 = 0
+    @ObservationIgnored var applyingEvent: UInt64 = 0
+    @ObservationIgnored var appliedEvent: UInt64 = 0
+    @ObservationIgnored var liveTimer: Timer?
+    @ObservationIgnored var searchRun = 0
     @ObservationIgnored var toastRun = 0
     @ObservationIgnored var measureToken: Locked<Bool>?
     @ObservationIgnored private var siblings: [VolumeInfo.Sibling] = []
@@ -106,15 +169,25 @@ final class AppState {
     @ObservationIgnored private var expectedBytes: Int64 = 0
     @ObservationIgnored let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
         .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    @ObservationIgnored private var started = false
+    @ObservationIgnored private(set) var started = false
     @ObservationIgnored var onSmokeReady: (() -> Void)?
 
     init(options: LaunchOptions) {
         self.options = options
+        Preferences.keepsNothing = options.demo != nil || options.smoke || options.benchCanvas
         history = History(.disk)
         sort = Preferences.sort
         theme = Preferences.theme
+        Localization.load()
+        let chosen = Preferences.language
+        Strings.use(chosen)
+        language = chosen
+        scheme = Preferences.scheme
+        opensLastFolder = Preferences.opensLastFolder
+        limitedMode = Preferences.limitedMode
         showsActivity = Preferences.showsActivity
+        keepsFresh = Preferences.keepsFresh
+        showsList = Preferences.showsList
         bubbleLimit = Preferences.bubbleLimit
         permanent = Preferences.permanent
         let homePath = "/" + home
@@ -164,6 +237,9 @@ final class AppState {
         if options.smoke { onSmokeReady = { [weak self] in self?.finishSmoke() } }
         if options.demo != nil, options.root != nil { onSmokeReady = { [weak self] in self?.runDemo() } }
         canUndo = !options.dryRun && remover.canUndo
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveBeforeQuit() }
+        }
         volume = try? VolumeInfo.boot()
         if let root = options.root {
             rootPath = root
@@ -174,7 +250,7 @@ final class AppState {
         if isBootDisk {
             firmlinks = PathDisplay.firmlinks(parsing: (try? String(contentsOfFile: "/usr/share/firmlinks", encoding: .utf8)) ?? "")
             siblings = VolumeInfo.containerVolumes()
-            let last = Preferences.lastLocation
+            let last = opensLastFolder ? Preferences.lastLocation : .disk
             if last != .disk {
                 history.visit(.folder(path: [], skip: 0))
                 history.visit(last)
@@ -183,7 +259,7 @@ final class AppState {
             Task {
                 // the last picture first (a fraction of a second), then the question of access and the fresh scan
                 await loadCache()
-                decideAccess()
+                if !catchUp() { decideAccess() }
             }
             return
         }
@@ -192,11 +268,12 @@ final class AppState {
         decideAccess()
     }
 
-    private func decideAccess() {
+    func decideAccess() {
+        if keepsFresh, options.demo == nil || options.demo == "live", !options.smoke { startWatching(since: nil) }
         if !isBootDisk || FullDiskAccess.isGranted {
             if isBootDisk { Preferences.onboarding = .granted }
             startScan(limited: false)
-        } else if Preferences.onboarding == .notNow {
+        } else if Preferences.onboarding == .notNow || limitedMode {
             startScan(limited: true)
         } else {
             // the one question of the app; nothing protected is touched before the answer
@@ -269,6 +346,8 @@ final class AppState {
         if showsEngine, let engine, !scanning { cached = engine.snapshot() }
         engine?.cancel()
         rescanQueue = []
+        shallowQueue = []
+        working = nil
         showsEngine = false
         startScan(limited: limited)
     }
@@ -283,9 +362,27 @@ final class AppState {
         if !scanning { startNextRescan() }
     }
 
+    /// The same for changes the file system reported: a small folder is read in full, of a big one only its list
+    func rescan(_ steps: [ChangePlan.Step]) {
+        for step in steps where step.shallow && !shallowQueue.contains(step.path) { shallowQueue.append(step.path) }
+        rescanFolders(steps.filter { !$0.shallow }.map(\.path))
+        if !scanning { startNextRescan() }
+    }
+
     private func startNextRescan() {
-        guard !rescanQueue.isEmpty, let cached else {
+        guard !nothingQueued, let cached = working?.tree ?? cached else {
             rescanQueue = []
+            shallowQueue = []
+            return
+        }
+        if rescanQueue.isEmpty {
+            // only the list of this folder: the folders the picture already has inside are left out and kept
+            var path = shallowQueue.removeFirst()
+            path = Array(path.prefix(cached.resolve(path).matched))
+            while !path.isEmpty, !FileManager.default.fileExists(atPath: PathDisplay.join(rootPath, path)) { path.removeLast() }
+            let node = cached.resolve(path).node
+            let keeps = Set(cached.children(of: node).filter { cached.flags(of: $0).contains(.directory) }.map { cached.name(of: $0) })
+            startScan(limited: limited, scope: path, keeps: keeps)
             return
         }
         // a folder that is gone is read through its nearest living parent
@@ -294,15 +391,26 @@ final class AppState {
         while !path.isEmpty, !FileManager.default.fileExists(atPath: PathDisplay.join(rootPath, path)) { path.removeLast() }
         if path.isEmpty {
             rescanQueue = []
+            shallowQueue = []
             rescanAll()
         } else {
             startScan(limited: limited, scope: path)
         }
     }
 
-    private func startScan(limited: Bool, scope: [String]? = nil) {
+    func setLimited(_ value: Bool) { limited = value }
+
+    private func startScan(limited: Bool, scope: [String]? = nil, keeps: Set<String>? = nil) {
         self.limited = limited
         self.scope = scope
+        scopeKeeps = keeps
+        if scope == nil {
+            // a full scan covers every change reported so far
+            applyingEvent = ChangeWatcher.currentEvent
+            applyingChanges = []
+            pendingChanges = []
+            liveRun = false
+        }
         generation += 1
         let run = generation
         var scan = ScanEngine.Options(root: rootPath, rootName: volume?.name ?? "Macintosh HD")
@@ -317,6 +425,7 @@ final class AppState {
             scan.skip = LimitedMode.skippedFolders(home: PathDisplay.dataVolume + "/" + home)
                 .union(LimitedMode.skippedFolders(home: "/" + home))
         }
+        if let keeps { scan.skip.formUnion(keeps.map { PathDisplay.join(scan.root, [$0]) }) }
         let engine = ScanEngine(options: scan)
         self.engine = engine
         if scanActivity == nil {
@@ -370,7 +479,7 @@ final class AppState {
         let state = ScanProgress(
             scanned: progress.bytes, expected: expectedBytes, finished: false, sharedSpace: progress.sawSharedSpace,
             unreadable: progress.unreadable, limited: limited)
-        var parts = [state.text, "\(progress.entries.formatted(.number.notation(.compactName))) items", ByteFormat.string(progress.bytes), ScanProgress.elapsed(scanSeconds)]
+        var parts = [state.text, tr("%@ items", progress.entries.formatted(.number.notation(.compactName))), ByteFormat.string(progress.bytes), ScanProgress.elapsed(scanSeconds)]
         parts.removeAll { $0.isEmpty }
         return parts.joined(separator: " · ")
     }
@@ -391,7 +500,7 @@ final class AppState {
         scanActivity = nil
         progress = engine.progress
         activity = ScanEngine.Activity.none
-        justFinished = true
+        justFinished = !liveRun
         Task {
             try? await Task.sleep(for: .seconds(3))
             if run == generation { justFinished = false }
@@ -404,6 +513,18 @@ final class AppState {
             if scope != nil { self.engine = nil }
             scope = nil
             rescanQueue = []
+            shallowQueue = []
+            // what was being followed is not in the picture yet: it waits for the next round
+            pendingChanges.formUnion(applyingChanges)
+            applyingChanges = []
+            applyingEvent = 0
+            liveRun = false
+            if let box = working {
+                // what the round got done before it was stopped
+                working = nil
+                show(box.tree)
+                return
+            }
             rebuild(animated: true)
             return
         }
@@ -413,23 +534,44 @@ final class AppState {
         if let scope, let base = cached {
             // one folder was read again: it replaces its old subtree, every ancestor total follows
             let real = PathDisplay.join(rootPath, scope)
+            let keeps = scopeKeeps
+            // a round of rescans works on a tree of its own and shows it when the round is over: the picture on
+            // screen is not copied for every folder
+            let box = working ?? TreeBox(base)
+            working = box
+            grafting = true
             Task {
-                let merged = await Task.detached { () -> FileTree in
-                    let found = base.resolve(scope)
-                    guard found.matched == scope.count else { return base }
+                let stale = await Task.detached { () -> [String] in
+                    let found = box.tree.resolve(scope)
+                    guard found.matched == scope.count else { return [] }
                     var status = stat()
-                    return base.replacing(found.node, with: lstat(real, &status) == 0 ? tree : nil)
+                    guard lstat(real, &status) == 0 else {
+                        box.tree = box.tree.replacing(found.node, with: nil)
+                        return []
+                    }
+                    // the fast way: the new content goes to the end of the tree, compacted when the round is over
+                    return box.tree.graft(found.node, with: tree, keeping: keeps ?? [])
                 }.value
+                grafting = false
                 guard run == generation else { return }
+                grafts += 1
                 self.scope = nil
-                show(merged)
-                if rescanQueue.isEmpty { onSmokeReady?() } else { startNextRescan() }
+                scopeKeeps = nil
+                // another folder under an old name: that one is read in full
+                if !stale.isEmpty { rescanFolders(stale.map { scope + [$0] }) }
+                if nothingQueued {
+                    working = nil
+                    show(box.tree)
+                    onSmokeReady?()
+                } else {
+                    startNextRescan()
+                }
             }
             return
         }
         scannedAt = Date(timeIntervalSince1970: TimeInterval(tree.scannedAt))
         show(tree)
-        if rescanQueue.isEmpty { onSmokeReady?() } else { startNextRescan() }
+        if nothingQueued { onSmokeReady?() } else { startNextRescan() }
     }
 
     /// Makes `tree` the picture: on screen, in the cache file, with fresh free space numbers
@@ -437,9 +579,18 @@ final class AppState {
         cached = tree
         unreadable = Int(tree.unreadableCount)
         volume = (try? VolumeInfo.boot()) ?? volume
-        if isBootDisk {
-            siblings = VolumeInfo.containerVolumes()
-            Task.detached(priority: .utility) { try? ScanCache.standard().save(tree) }
+        if nothingQueued {
+            // the round is over: the picture is true up to the event it started from
+            if applyingEvent > 0 { appliedEvent = applyingEvent }
+            applyingEvent = 0
+            applyingChanges = []
+            let quiet = liveRun
+            liveRun = false
+            if isBootDisk { siblings = VolumeInfo.containerVolumes() }
+            unsaved = true
+            // quiet rounds come every few seconds on a busy disk: the cache is written every five minutes and on
+            // quit, not after each of them
+            if !quiet || Date().timeIntervalSince(lastSave) > 300 { saveCache(tree) }
         }
         refreshSelection(with: tree)
         // the lists of small files may be stale now
@@ -447,6 +598,44 @@ final class AppState {
         detailOrder = []
         rebuild(animated: true)
         if case .folder(let path, _) = history.current { loadDetail(path) }
+    }
+
+    private func saveCache(_ tree: FileTree) {
+        do {
+            lastSave = Date()
+            unsaved = false
+            let event = appliedEvent
+            let boot = isBootDisk
+            let compact = grafts > 0
+            let seen = grafts
+            Task {
+                // off the main thread: drop what the fast grafts left behind, then write the cache
+                let tidy = await Task.detached(priority: .utility) { () -> FileTree? in
+                    let result = compact ? tree.compacted() : tree
+                    if boot, (try? ScanCache.standard().save(result)) != nil, event > 0 {
+                        ScanCache.standard().saveEvent(event, volumeUUID: result.volumeUUID)
+                    }
+                    return compact ? result : nil
+                }.value
+                // nothing was read since: the compact tree takes over (node numbers changed, the picture is redrawn)
+                if let tidy, grafts == seen, !scanning, !grafting, working == nil {
+                    grafts = 0
+                    cached = tidy
+                    unreadable = Int(tidy.unreadableCount)
+                    rebuild(animated: false)
+                }
+            }
+        }
+    }
+
+    /// On quit: what the quiet rounds changed since the last write goes to the cache now
+    func saveBeforeQuit() {
+        guard unsaved, isBootDisk, !scanning, !grafting, let tree = cached, options.demo == nil || options.demo == "live" else { return }
+        let result = grafts > 0 ? tree.compacted() : tree
+        if (try? ScanCache.standard().save(result)) != nil, appliedEvent > 0 {
+            ScanCache.standard().saveEvent(appliedEvent, volumeUUID: result.volumeUUID)
+        }
+        unsaved = false
     }
 
     func readTree<Result>(_ body: (FileTree) -> Result) -> Result? {
@@ -567,7 +756,7 @@ final class AppState {
         var result: [(String, Location)] = [(rootName, .folder(path: [], skip: 0))]
         guard case .folder(let path, let skip) = history.current else { return [] }
         for index in path.indices { result.append((path[index], .folder(path: Array(path[...index]), skip: 0))) }
-        if skip > 0 { result.append(("smaller items", history.current)) }
+        if skip > 0 { result.append((tr("smaller items"), history.current)) }
         return result
     }
 
@@ -616,14 +805,14 @@ final class AppState {
         let others = siblings.filter { $0.mountPoint != "/" && $0.mountPoint != PathDisplay.dataVolume }.reduce(0) { $0 + $1.used }
         let flags: NodeFlags = [.synthetic]
         if system > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 1, name: "macOS", size: system, items: 0, flags: flags.union(.restricted))) }
-        if others > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 2, name: "Other system volumes", size: others, items: 0, flags: flags)) }
+        if others > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 2, name: tr("Other system volumes"), size: others, items: 0, flags: flags)) }
         let hidden = (volume.total - volume.freeNow) - scanned - system - others
-        if hidden > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 3, name: "Hidden space", size: hidden, items: 0, flags: flags)) }
+        if hidden > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 3, name: tr("Hidden space"), size: hidden, items: 0, flags: flags)) }
         return result
     }
 
     func rebuild(animated: Bool) {
-        let palette = Palette(dark: canvas.isDark)
+        let palette = Palette(dark: canvas.isDark, scheme: scheme)
         canvas.accent = palette.accent
         canvas.focusColor = canvas.isDark ? SIMD4(1, 1, 1, 1) : SIMD4(0.1, 0.1, 0.12, 1)
         var scene = Picture(place: place)
@@ -638,8 +827,8 @@ final class AppState {
                 id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: Float(0.86 * min(canvas.levelAspect, 1)), fill: palette.containerFill, ring: palette.accent,
                 style: .gauge, gauge: Float(ByteFormat.fraction(volume.used, of: volume.total)), ringWidth: 13,
                 label: Sprite.Label(lines: [
-                    volume.name, "\(ByteFormat.string(volume.used)) used of \(ByteFormat.string(volume.total))",
-                    "\(ByteFormat.string(volume.available)) available",
+                    volume.name, tr("%@ used of %@", ByteFormat.string(volume.used), ByteFormat.string(volume.total)),
+                    tr("%@ available", ByteFormat.string(volume.available)),
                 ], dark: !canvas.isDark), item: 0)]
         case .folder(let path, let skip):
             let radius = Double(canvas.levelRadius)
@@ -707,7 +896,7 @@ final class AppState {
                 sprite.ring = palette.containerRing
                 sprite.ring.w = 0.7
                 sprite.ringWidth = 1.5
-                lines[0] = "\(Int(item.items).formatted()) smaller items"
+                lines[0] = trn("%@ smaller items", Int(item.items), shown: Int(item.items).formatted())
             } else if !item.flags.isDisjoint(with: [.unreadable, .locked]) {
                 sprite.style = .hatched
             }
@@ -747,4 +936,21 @@ final class AppState {
     func clearCache() {
         ScanCache.standard().clear()
     }
+
+    /// Where the app writes down every removal; nil until the first one
+    var removalLogFolder: String? {
+        let folder = RemovalLog.standard().folder
+        return FileManager.default.fileExists(atPath: folder) ? folder : nil
+    }
+
+    func showRemovalLog() {
+        guard let folder = removalLogFolder else { return }
+        NSWorkspace.shared.open(URL(filePath: folder))
+    }
+}
+
+/// The tree a round of rescans works on, handed between the main actor and the one task that changes it
+final class TreeBox: @unchecked Sendable {
+    var tree: FileTree
+    init(_ tree: FileTree) { self.tree = tree }
 }

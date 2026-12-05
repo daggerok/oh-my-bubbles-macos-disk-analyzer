@@ -38,7 +38,7 @@ extension AppState {
         let packStart = Date()
         let layout = LevelLayout.make(sizes: sizes, limit: 10_000, minRadius: 0)
         let packSeconds = Date().timeIntervalSince(packStart)
-        let palette = Palette(dark: canvas.isDark)
+        let palette = Palette(dark: canvas.isDark, scheme: scheme)
         func picture(place: Int, zoomed: Bool) -> Picture {
             // the zoomed picture is the same level seen from inside its biggest bubble
             let anchor = layout.bubbles[0].circle

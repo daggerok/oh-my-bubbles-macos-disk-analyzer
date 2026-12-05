@@ -79,3 +79,30 @@ Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `B
   `~/Library/Application Support` and the saved settings: macOS ties Full Disk Access to the bundle id and the
   signature, so a new id would make the app ask for access again
 - The executable inside the bundle and the SwiftPM target keep the name `OhMyBubble`
+
+## Fresh (release 1.1)
+
+- `BubbleScan/ChangeWatcher` wraps FSEvents: folders whose own content changed, live, and with a remembered event id
+  also everything that happened while the app was closed. The id is written next to the cache (`event-<volume>.txt`)
+- `BubbleCore/Changes/ChangePlan` (pure) turns reported folders into steps: a folder with at most 5000 files is read
+  again in full, of a bigger one only its own list is read (`shallow`): the scan skips the folders the picture already
+  has and they keep their content. Noise (temporary folders, the app's own files) is left out. Too many steps and a
+  full scan is the faster answer
+- `FileTree.graft` puts a folder read again into the tree in place (new records at the end, old ones unreachable);
+  a round of rescans works on a tree of its own (`TreeBox`) and shows it once. `compacted()` drops the leftovers when
+  the cache is written: after a loud round at once, during quiet rounds every five minutes, and on quit
+- Quiet rounds run every 10 s while the window can be seen and nothing else is going on: no spinner, no panel
+- `FileTree.search` finds names below a folder; the list panel and the search panel float over the canvas
+- A folder of its own (argument, Scan Folder, drop) is one more copy of the app started on that folder
+- `BubbleCore/L10n`: `tr("English text")`, English is the key. The tables are `Resources/en.lproj/Localizable.strings`
+  and `Resources/ru.lproj/Localizable.strings`, read once at launch (`Localization.load`). A test reads every `tr("...")`
+  and `trn("...")` of the sources and wants a line with the same `%@` and `%lld` in both tables, and no line without a use
+- Counts go through `trn(key, count)`: the table holds `key|one` and `key|other` in English, `key|one`, `key|few` and
+  `key|many` in Russian (`Strings.plural` is the rule table)
+- The language changes while the app runs: `tr` reads it through Observation, so every view that shows a text draws
+  again; `AppState.language` also draws the canvas again. English is the default
+- `BubbleCore/Colors`: `BubbleScheme` holds the five color schemes with a light and a dark set, `LabelInk` picks dark
+  or light text by WCAG contrast; a test wants 4.5 or better for every color of every scheme
+- Settings (`Chrome/SettingsView.swift`) are four groups, kept by `Preferences` in the user defaults of the bundle id;
+  a check of the app (`--demo`, `--smoke`) keeps none of its changes
+
