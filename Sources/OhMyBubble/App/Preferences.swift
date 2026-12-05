@@ -94,7 +94,7 @@ struct LaunchOptions {
     var dryRun = false
     /// A made-up Trash folder instead of the real one (checks of the app on a made-up folder)
     var trashRoot: String?
-    /// Opens one piece of the removal UI right after the scan, as a dry run: dialog1, dialog2, toast, info.
+    /// Opens one piece of the removal UI right after the scan, as a dry run: dialog1, dialog2, toast, info, fit (the Fit to Bubble command).
     /// `remove` (only with `--root` and `--trash-root`) really removes the biggest item of the made-up folder,
     /// puts it back and reports both pictures as JSON: the smoke check of the whole removal path
     var demo: String?

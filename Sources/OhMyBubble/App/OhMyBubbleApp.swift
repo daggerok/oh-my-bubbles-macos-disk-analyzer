@@ -13,7 +13,10 @@ struct OhMyBubbleApp: App {
             ContentView(state: state)
                 .frame(minWidth: 640, minHeight: 520)
         }
-        .defaultSize(width: 1040, height: 800)
+        // the first picture is a circle, so the canvas starts as a square (owner request R13). Only the default:
+        // the window moves and resizes freely and SwiftUI restores what the user chose
+        .defaultSize(WindowFit.defaultContentSize())
+        .defaultPosition(.center)
         .commands {
             CommandGroup(after: .toolbar) {
                 Button("Back") { state.goBack() }
@@ -36,6 +39,10 @@ struct OhMyBubbleApp: App {
                 Divider()
             }
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .windowSize) {
+                Button("Fit to Bubble") { WindowFit.fit(state.canvas) }
+                    .keyboardShortcut("0", modifiers: [.command, .option])
+            }
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo Remove") { state.undo() }
                     .keyboardShortcut("z", modifiers: .command)

@@ -38,6 +38,8 @@ protected folders then show as locked bubbles
 - While a scan runs the line at the bottom tells how far it is and which folder is being read. Click the line to
   see what every scanner thread reads. Stop keeps what was read. Folders still being read have a breathing ring
 - The next launch shows the last picture at once and refreshes it behind
+- The window starts as a square around the bubble. Move and resize it as you like, the bubbles refit and the size is
+  remembered; Window -> Fit to Bubble (Cmd-Option-0) brings the square back
 - Cmd-R reads the folder on screen again; at the top level it scans the whole disk (also Cmd-Shift-R anywhere)
 
 ## Remove

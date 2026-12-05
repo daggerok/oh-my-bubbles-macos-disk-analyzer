@@ -215,6 +215,7 @@ extension AppState {
             try? await Task.sleep(for: .seconds(1))
             guard let item = level.items.first(where: \.isReal) else { return }
             switch options.demo {
+            case "fit": WindowFit.fit(canvas)
             case "info": pin(item, at: CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY))
             case "dialog1": requestRemoval(of: level.items.filter(\.isReal))
             case "dialog2":
