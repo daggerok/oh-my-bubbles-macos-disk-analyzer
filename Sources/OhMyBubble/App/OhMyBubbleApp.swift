@@ -9,7 +9,7 @@ struct OhMyBubbleApp: App {
 
     var body: some Scene {
         // one window; SwiftUI restores its size and position on the next launch
-        Window("Oh my Bubble", id: "main") {
+        Window("Oh my Bubbles", id: "main") {
             ContentView(state: state)
                 .frame(minWidth: 640, minHeight: 520)
         }

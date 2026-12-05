@@ -1,0 +1,4 @@
+#!/bin/sh
+# Opens Oh my Bubbles through LaunchServices, so the app (not the terminal) is the process macOS checks for Full Disk Access
+if [ $# -gt 0 ]; then exec open -a "Oh my Bubbles" --args "$@"; fi
+exec open -a "Oh my Bubbles"

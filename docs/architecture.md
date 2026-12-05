@@ -56,3 +56,11 @@ Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `B
   counted a second time until the next whole-disk scan
 - `make smoke` drives the real path in the app on a made-up folder with `--root`, `--trash-root` and `--demo remove`;
   with `--root` the remover refuses everything outside that folder
+
+## Names
+
+- The app is "Oh my Bubbles" (bundle `Oh my Bubbles.app`, command `ohmybubbles`); until 2026-12-04 it was "Oh my Bubble"
+- The bundle id stays `io.github.daggerok.ohmybubble`, and with it the folders in `~/Library/Caches` and
+  `~/Library/Application Support` and the saved settings: macOS ties Full Disk Access to the bundle id and the
+  signature, so a new id would make the app ask for access again
+- The executable inside the bundle and the SwiftPM target keep the name `OhMyBubble`

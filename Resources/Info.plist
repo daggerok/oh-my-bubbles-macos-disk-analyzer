@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>io.github.daggerok.ohmybubble</string>
-  <key>CFBundleName</key><string>Oh my Bubble</string>
-  <key>CFBundleDisplayName</key><string>Oh my Bubble</string>
+  <key>CFBundleName</key><string>Oh my Bubbles</string>
+  <key>CFBundleDisplayName</key><string>Oh my Bubbles</string>
   <key>CFBundleExecutable</key><string>OhMyBubble</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>

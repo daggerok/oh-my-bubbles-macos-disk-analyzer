@@ -1,4 +1,4 @@
-# Oh my Bubble
+# Oh my Bubbles
 
 See what fills your Mac's disk as bubbles: the bigger the bubble, the more space it takes. Click a bubble to open it,
 select what you do not need and remove it (always asked twice). A free, local macOS app: no App Store, no account,
@@ -13,14 +13,14 @@ git clone https://github.com/daggerok/oh-my-bubbles-macos-disk-analyzer
 make -C oh-my-bubbles-macos-disk-analyzer run
 ```
 
-Next time just type `ohmybubble` in a terminal, or open "Oh my Bubble" from Spotlight or `~/Applications`
+Next time just type `ohmybubbles` in a terminal, or open "Oh my Bubbles" from Spotlight or `~/Applications`
 
 Update: `git pull` and `make run` again. Remove the app: `make uninstall`
 
 ## First launch
 
 The app shows the disk at once and asks one thing: Full Disk Access. Press "Open System Settings", turn on the
-switch next to Oh my Bubble, press "Relaunch". It never asks again, also after updates. "Not now" works too: the
+switch next to Oh my Bubbles, press "Relaunch". It never asks again, also after updates. "Not now" works too: the
 protected folders then show as locked bubbles
 
 ## Use
@@ -57,7 +57,7 @@ protected folders then show as locked bubbles
 - "Delete permanently" in the first dialog removes for good and frees the space at once; no undo
 - Never removed: macOS itself, the standard folders (Applications, Library, your home, Desktop, Documents and the
   like), anything protected by macOS, files in iCloud that are not on this Mac, the app itself. The card says why
-- Try it safely first: `ohmybubble --dry-run` shows both dialogs and writes what it would do to the log, nothing
+- Try it safely first: `ohmybubbles --dry-run` shows both dialogs and writes what it would do to the log, nothing
   is touched. The log of every removal is `removals.jsonl` in
   `~/Library/Application Support/io.github.daggerok.ohmybubble`
 
@@ -85,8 +85,8 @@ Release 0.2 "Remove": everything above, one item at a time
 ```sh
 make build    # debug build
 make test     # swift test
-make app      # dist/Oh my Bubble.app, signed with your Apple Development identity when there is one
-make run      # app + install to ~/Applications + launcher ~/.local/bin/ohmybubble + open
+make app      # dist/Oh my Bubbles.app, signed with your Apple Development identity when there is one
+make run      # app + install to ~/Applications + launcher ~/.local/bin/ohmybubbles + open
 make smoke    # the app scans a made-up folder, draws a frame, removes and puts back one item there
 make icon     # draws the app icon again from scripts/make-icon.swift
 ```

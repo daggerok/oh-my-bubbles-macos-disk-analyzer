@@ -16,7 +16,7 @@ install: app
 	"$(ROOT)/scripts/install.sh"
 
 run: install
-	"$(ROOT)/scripts/ohmybubble"
+	"$(ROOT)/scripts/ohmybubbles"
 
 smoke:
 	"$(ROOT)/scripts/smoke.sh"
@@ -26,6 +26,8 @@ icon:
 	"$(ROOT)/scripts/make-icon.sh"
 
 uninstall:
+	rm -rf "$(HOME)/Applications/Oh my Bubbles.app"
+	rm -f "$(HOME)/.local/bin/ohmybubbles"
 	rm -rf "$(HOME)/Applications/Oh my Bubble.app"
 	rm -f "$(HOME)/.local/bin/ohmybubble"
 

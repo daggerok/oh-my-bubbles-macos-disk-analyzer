@@ -4,15 +4,15 @@ import Testing
 private let MB: Int64 = 1 << 20
 
 @Suite struct ProtectionPolicyTests {
-    let policy = ProtectionPolicy(home: "/Users/me", appPath: "/Users/me/Applications/Oh my Bubble.app")
+    let policy = ProtectionPolicy(home: "/Users/me", appPath: "/Users/me/Applications/Oh my Bubbles.app")
 
     @Test(arguments: [
         "/", "/System", "/System/Library/Fonts", "/bin/ls", "/sbin", "/usr", "/usr/bin/swift", "/usr/local",
         "/private", "/private/var", "/private/var/vm/swapfile0", "/System/Volumes/Preboot/x", "/System/Volumes/Data",
         "/Applications", "/Library", "/Users", "/Users/me", "/Users/me/Library", "/Users/me/Desktop",
         "/Users/me/Documents", "/Users/me/Downloads", "/.Spotlight-V100", "/.fseventsd",
-        "/Users/me/.Trash/old", "/Users/me/Applications/Oh my Bubble.app",
-        "/Users/me/Applications/Oh my Bubble.app/Contents/MacOS/OhMyBubble", "/Users/me/Applications",
+        "/Users/me/.Trash/old", "/Users/me/Applications/Oh my Bubbles.app",
+        "/Users/me/Applications/Oh my Bubbles.app/Contents/MacOS/OhMyBubble", "/Users/me/Applications",
         "/System/Volumes/Data/Users/me/Library", "/System/Volumes/Data/Applications", "relative/path",
         "/Users/me/Downloads/../Library", "/Users/me/./Downloads",
     ])

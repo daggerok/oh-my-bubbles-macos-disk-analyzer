@@ -77,7 +77,7 @@ public struct ProtectionPolicy: Sendable {
             }
         }
         if !appPath.isEmpty, Self.isAt(path, appPath) || Self.isAt(appPath, path) {
-            return .blocked("Oh my Bubble itself")
+            return .blocked("Oh my Bubbles itself")
         }
 
         if name == "Docker.raw" { return .warning("Docker.raw holds all Docker images and containers") }
