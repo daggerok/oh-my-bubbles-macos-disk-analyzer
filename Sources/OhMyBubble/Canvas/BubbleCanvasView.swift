@@ -35,13 +35,29 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     private var animationStart: CFTimeInterval = 0
     private var animationLength: CFTimeInterval = 0
     private var lastFrame: CFTimeInterval = 0
-    private var hovered: UInt64?
+    private var hovered: UInt64? {
+        didSet { if hovered != oldValue { wake() } }
+    }
+    private var lastHoverFrame: CFTimeInterval = 0
+
+    /// Something started to change that needs frames (a hover fading in or out)
+    private func wake() {
+        hoverMoving = true
+        updatePace()
+        metalView.needsDisplay = true
+    }
     /// The bubble whose card is open: it keeps the hover look while the card is there
     var marked: UInt64? {
-        didSet { if marked != oldValue { metalView.needsDisplay = true } }
+        didSet { if marked != oldValue { wake() } }
     }
     private var instances: [BubbleRenderer.Instance] = []
     private var hasPulse = false
+    /// How far the hover look has come for each bubble, 0...1: it fades in and out instead of switching
+    private var hoverAmount: [UInt64: Float] = [:]
+    private var hoverMoving = false
+    private var laidOut = CGSize.zero
+    /// Stretches every animation, for looking at a transition frame by frame (`--slow <factor>`)
+    var slow: Double = 1
     private let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     private let epoch = CACurrentMediaTime()
 
@@ -50,7 +66,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     private func updatePace() {
         let breathing = hasPulse && !reduceMotion
         metalView.preferredFramesPerSecond = animationLength > 0 ? 120 : 30
-        metalView.isPaused = animationLength <= 0 && !breathing
+        metalView.isPaused = animationLength <= 0 && !breathing && !hoverMoving
         if metalView.isPaused { metalView.needsDisplay = true }
     }
 
@@ -91,6 +107,10 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     override func layout() {
         super.layout()
         labels.root.frame = overlay.bounds
+        // AppKit lays out again for many reasons (a card appeared, the status text changed). Only a new size needs
+        // a new picture; redrawing on every pass used to cut every zoom short the moment it started
+        guard bounds.size != laidOut else { return }
+        laidOut = bounds.size
         actions.resized()
     }
 
@@ -171,7 +191,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         hasPulse = scene.sprites.contains { $0.pulse }
         prepareLabels()
 
-        animationLength = animated ? (zoom != nil && !reduceMotion ? 0.32 : 0.25) : 0
+        animationLength = animated ? (zoom != nil && !reduceMotion ? 0.36 : 0.3) * slow : 0
         if reduceMotion, zoom != nil {
             // no camera move: the old picture fades, the new one is simply there
             for sprite in scene.sprites where old[sprite.id] == nil {
@@ -235,6 +255,17 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             }
         }
         let scale = levelRadius
+        // the hover look eases in and out in about 120 ms
+        let step = Float(min(max(time - lastHoverFrame, 0), 0.05) / (0.12 * slow))
+        lastHoverFrame = time
+        hoverMoving = false
+        for id in Set(hoverAmount.keys).union([hovered, marked].compactMap { $0 }) {
+            let target: Float = id == hovered || id == marked ? 1 : 0
+            let current = hoverAmount[id] ?? 0
+            let next = reduceMotion ? target : (target > current ? min(current + step, target) : max(current - step, target))
+            hoverAmount[id] = next > 0 ? next : nil
+            if next != target { hoverMoving = true }
+        }
         instances.removeAll(keepingCapacity: true)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -258,10 +289,11 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             instances.append(BubbleRenderer.Instance(
                 center: SIMD2(state.x, state.y), radius: state.r, alpha: state.alpha, color: sprite.fill, ring: sprite.ring,
                 params: SIMD4(
-                    sprite.style.rawValue, sprite.gauge, sprite.ringWidth,
+                    sprite.style.rawValue, sprite.style == .gauge ? sprite.gauge : (hoverAmount[sprite.id] ?? 0), sprite.ringWidth,
                     (sprite.id == hovered || sprite.id == marked ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0))))
         }
         CATransaction.commit()
+        if metalView.isPaused == hoverMoving { updatePace() }
         guard let renderer, let descriptor = view.currentRenderPassDescriptor else { return }
         let uniforms = BubbleRenderer.Uniforms(
             viewport: SIMD2(Float(bounds.width), Float(bounds.height)), origin: SIMD2(Float(origin.x), Float(origin.y)),

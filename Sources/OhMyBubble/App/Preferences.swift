@@ -90,6 +90,8 @@ struct LaunchOptions {
     var path: [String] = []
     /// Milestone 0: animate 10 000 circles and report frame times
     var benchCanvas = false
+    /// Stretches every animation by this factor, to look at a transition frame by frame
+    var slow: Double = 1
     /// The remover logs what it would do and touches nothing
     var dryRun = false
     /// A made-up Trash folder instead of the real one (checks of the app on a made-up folder)
@@ -115,6 +117,7 @@ struct LaunchOptions {
             case "--out": options.output = value()
             case "--path": options.path = (value() ?? "").split(separator: "/").map(String.init)
             case "--bench-canvas": options.benchCanvas = true
+            case "--slow": options.slow = max(Double(value() ?? "") ?? 1, 0.1)
             case "--dry-run": options.dryRun = true
             case "--trash-root": options.trashRoot = value().map(absolute)
             case "--demo":

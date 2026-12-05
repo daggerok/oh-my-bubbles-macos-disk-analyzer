@@ -117,6 +117,7 @@ final class AppState {
         // a scan of one folder never removes anything outside it
         remover.allowedRoot = options.root
         hasMetal = canvas.hasMetal
+        canvas.slow = options.slow
         canvas.actions = BubbleCanvasView.Actions(
             click: { [weak self] in self?.click($0, at: $1) },
             menu: { [weak self] in self?.showMenu($0, event: $1) },

@@ -215,6 +215,13 @@ extension AppState {
             try? await Task.sleep(for: .seconds(1))
             guard let item = level.items.first(where: \.isReal) else { return }
             switch options.demo {
+            case "zoom":
+                // into the biggest folder, back out, then another sort: the three kinds of transition
+                if let folder = level.items.first(where: { $0.canOpen }) { open(folder) }
+                try? await Task.sleep(for: .seconds(1.2 * options.slow))
+                goBack()
+                try? await Task.sleep(for: .seconds(1.2 * options.slow))
+                sort = .name
             case "fit": WindowFit.fit(canvas)
             case "info": pin(item, at: CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY))
             case "dialog1": requestRemoval(of: level.items.filter(\.isReal))
