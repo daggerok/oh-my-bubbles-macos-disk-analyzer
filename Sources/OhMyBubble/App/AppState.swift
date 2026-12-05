@@ -54,6 +54,28 @@ final class AppState {
             applyTheme()
         }
     }
+    /// Every text follows at once: views read it through `tr`, the canvas is drawn again here
+    var language: Strings.Language {
+        didSet {
+            guard language != oldValue else { return }
+            Preferences.language = language
+            Strings.use(language)
+            rebuild(animated: false)
+        }
+    }
+    var scheme: BubbleScheme {
+        didSet {
+            Preferences.scheme = scheme
+            rebuild(animated: true)
+        }
+    }
+    var opensLastFolder: Bool {
+        didSet { Preferences.opensLastFolder = opensLastFolder }
+    }
+    /// Never ask for Full Disk Access: scan what is allowed, protected folders are locked bubbles
+    var limitedMode: Bool {
+        didSet { Preferences.limitedMode = limitedMode }
+    }
     var bubbleLimit: Int {
         didSet {
             Preferences.bubbleLimit = bubbleLimit
@@ -152,9 +174,17 @@ final class AppState {
 
     init(options: LaunchOptions) {
         self.options = options
+        Preferences.keepsNothing = options.demo != nil || options.smoke || options.benchCanvas
         history = History(.disk)
         sort = Preferences.sort
         theme = Preferences.theme
+        Localization.load()
+        let chosen = Preferences.language
+        Strings.use(chosen)
+        language = chosen
+        scheme = Preferences.scheme
+        opensLastFolder = Preferences.opensLastFolder
+        limitedMode = Preferences.limitedMode
         showsActivity = Preferences.showsActivity
         keepsFresh = Preferences.keepsFresh
         showsList = Preferences.showsList
@@ -220,7 +250,7 @@ final class AppState {
         if isBootDisk {
             firmlinks = PathDisplay.firmlinks(parsing: (try? String(contentsOfFile: "/usr/share/firmlinks", encoding: .utf8)) ?? "")
             siblings = VolumeInfo.containerVolumes()
-            let last = Preferences.lastLocation
+            let last = opensLastFolder ? Preferences.lastLocation : .disk
             if last != .disk {
                 history.visit(.folder(path: [], skip: 0))
                 history.visit(last)
@@ -243,7 +273,7 @@ final class AppState {
         if !isBootDisk || FullDiskAccess.isGranted {
             if isBootDisk { Preferences.onboarding = .granted }
             startScan(limited: false)
-        } else if Preferences.onboarding == .notNow {
+        } else if Preferences.onboarding == .notNow || limitedMode {
             startScan(limited: true)
         } else {
             // the one question of the app; nothing protected is touched before the answer
@@ -782,7 +812,7 @@ final class AppState {
     }
 
     func rebuild(animated: Bool) {
-        let palette = Palette(dark: canvas.isDark)
+        let palette = Palette(dark: canvas.isDark, scheme: scheme)
         canvas.accent = palette.accent
         canvas.focusColor = canvas.isDark ? SIMD4(1, 1, 1, 1) : SIMD4(0.1, 0.1, 0.12, 1)
         var scene = Picture(place: place)
@@ -866,7 +896,7 @@ final class AppState {
                 sprite.ring = palette.containerRing
                 sprite.ring.w = 0.7
                 sprite.ringWidth = 1.5
-                lines[0] = tr("%@ smaller items", Int(item.items).formatted())
+                lines[0] = trn("%@ smaller items", Int(item.items), shown: Int(item.items).formatted())
             } else if !item.flags.isDisjoint(with: [.unreadable, .locked]) {
                 sprite.style = .hatched
             }
@@ -905,6 +935,17 @@ final class AppState {
 
     func clearCache() {
         ScanCache.standard().clear()
+    }
+
+    /// Where the app writes down every removal; nil until the first one
+    var removalLogFolder: String? {
+        let folder = RemovalLog.standard().folder
+        return FileManager.default.fileExists(atPath: folder) ? folder : nil
+    }
+
+    func showRemovalLog() {
+        guard let folder = removalLogFolder else { return }
+        NSWorkspace.shared.open(URL(filePath: folder))
     }
 }
 

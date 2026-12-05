@@ -58,7 +58,17 @@ protected folders then show as locked bubbles
   Files under 1 MB are not found by name
 - The folder as a list: the list button or Cmd-Option-L. Click a column to sort, click a row to mark its bubble,
   double click to open. VoiceOver reads this list
-- Russian: Settings -> Language (or a Mac set to Russian), then start the app again
+
+## Settings
+
+Cmd-, opens them. Every choice works at once and is remembered
+
+- General: language (English or Russian, the whole app follows without a restart), appearance (Auto follows the Mac,
+  Light, Dark), colors of the bubbles (Ocean, Sunset, Forest, Mono, Candy - each has a light and a dark set), bubbles
+  per level, open at the folder you were in
+- Scanning: scanner threads, follow changes on the disk, limited mode (never asks for Full Disk Access)
+- Removal: to the Trash or away for good
+- Advanced: clear the cache of the last scan, show the removal log in Finder
 
 ## Select many things
 

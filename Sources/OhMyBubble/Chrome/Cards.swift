@@ -67,7 +67,7 @@ struct HoverCard: View {
     }
 
     private var title: String {
-        hover.item.flags.contains(.aggregate) ? tr("%@ smaller items", Int(hover.item.items).formatted()) : hover.item.name
+        hover.item.flags.contains(.aggregate) ? trn("%@ smaller items", Int(hover.item.items), shown: Int(hover.item.items).formatted()) : hover.item.name
     }
 
     private func row(_ name: String, _ value: String) -> some View {
@@ -133,58 +133,5 @@ struct AccessCard: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
-    }
-}
-
-struct SettingsView: View {
-    @Bindable var state: AppState
-    @State private var threads = Preferences.threads
-    @State private var cleared = false
-    @State private var language = Strings.Language(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .system
-    private let started = Strings.Language(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .system
-
-    var body: some View {
-        Form {
-            Picker(tr("Appearance"), selection: $state.theme) {
-                Text(tr("Like the system")).tag(Preferences.Theme.system)
-                Text(tr("Light")).tag(Preferences.Theme.light)
-                Text(tr("Dark")).tag(Preferences.Theme.dark)
-            }
-            Picker(tr("Language"), selection: $language) {
-                Text(tr("Like the system")).tag(Strings.Language.system)
-                Text("English").tag(Strings.Language.english)
-                Text("Русский").tag(Strings.Language.russian)
-            }
-            .onChange(of: language) { UserDefaults.standard.set(language.rawValue, forKey: "language") }
-            if language != started {
-                Text(tr("The language changes the next time the app starts"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Toggle(tr("Follow changes on the disk"), isOn: $state.keepsFresh)
-            Text(tr("New, changed and removed files show by themselves, also those from the time the app was closed. Off: the picture changes only when you scan"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Picker(tr("Bubbles per level"), selection: $state.bubbleLimit) {
-                ForEach([100, 250, 500, 1000], id: \.self) { Text("\($0)").tag($0) }
-            }
-            Picker(tr("Scanner threads"), selection: $threads) {
-                Text(tr("Automatic (%lld)", Preferences.effectiveThreadsWhenAutomatic)).tag(0)
-                ForEach([2, 4, 8, 12, 16], id: \.self) { Text("\($0)").tag($0) }
-            }
-            .onChange(of: threads) { Preferences.threads = threads }
-            LabeledContent(tr("Last scan on disk")) {
-                Button(cleared ? tr("Cleared") : tr("Clear cache")) {
-                    state.clearCache()
-                    cleared = true
-                }
-                .disabled(cleared)
-            }
-            Text(tr("The cache lists the names of all files so the next launch is instant. It stays in your Library/Caches folder and never leaves this Mac"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .formStyle(.grouped)
-        .frame(width: 460)
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var state: AppState
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         // the canvas fills the whole window and its picture depends on the window size only (owner report R19):
@@ -131,7 +132,11 @@ struct ContentView: View {
             for folder in folders.prefix(3) { state.openFolder(folder.path(percentEncoded: false)) }
             return !folders.isEmpty
         }
-        .task { state.start() }
+        .task {
+            state.start()
+            // a check of the Settings window: it opens by itself
+            if state.options.demo == "settings" { openSettings() }
+        }
     }
 }
 

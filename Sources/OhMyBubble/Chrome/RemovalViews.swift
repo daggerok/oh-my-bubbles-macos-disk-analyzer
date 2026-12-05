@@ -43,7 +43,7 @@ struct RemovalSheet: View {
     private var title: String {
         if request.step == 2 { return tr("Are you sure?") }
         if request.items.isEmpty { return tr("Nothing here can be removed") }
-        return request.items.count == 1 ? tr("Do you want to remove \"%@\"?", name(request.items[0].path)) : tr("Do you want to remove %lld items?", request.items.count)
+        return request.items.count == 1 ? tr("Do you want to remove \"%@\"?", name(request.items[0].path)) : trn("Do you want to remove %lld items?", request.items.count)
     }
 
     private var first: some View {
@@ -72,7 +72,7 @@ struct RemovalSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !request.blocked.isEmpty {
-                Text(request.blocked.count == 1 ? tr("1 item is protected and stays") : tr("%lld items are protected and stay", request.blocked.count))
+                Text(trn("%lld items are protected and stay", request.blocked.count))
                     .foregroundStyle(.secondary)
                 reasons(request.blocked.prefix(4).map { ($0.path, $0.reason) })
             }
@@ -85,7 +85,7 @@ struct RemovalSheet: View {
     private var second: some View {
         VStack(alignment: .leading, spacing: 10) {
             let going = request.going
-            let what = going.count == 1 ? "\"\(name(going[0].path))\"" : tr("%lld items", going.count)
+            let what = going.count == 1 ? "\"\(name(going[0].path))\"" : trn("%lld items", going.count)
             if going.isEmpty {
                 Text(tr("Nothing will be removed"))
             } else if state.permanent {
@@ -100,7 +100,7 @@ Text(tr("%@, %@ will be moved to the Trash", what, ByteFormat.string(size)))
                 }
             }
             if !request.refusals.isEmpty {
-                Text(request.refusals.count == 1 ? tr("1 item stays where it is") : tr("%lld items stay where they are", request.refusals.count))
+                Text(trn("%lld items stay where they are", request.refusals.count))
                     .foregroundStyle(.secondary)
                 reasons(request.items.filter { request.refusals[$0.path] != nil }.prefix(4).map { ($0.path, request.refusals[$0.path] ?? "") })
             }

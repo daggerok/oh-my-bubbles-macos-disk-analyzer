@@ -1,0 +1,276 @@
+/* English. The key is the text itself; "key|one" and "key|other" are the forms for a count */
+
+
+/* menu bar */
+"Back" = "Back";
+"Forward" = "Forward";
+"Enclosing Folder" = "Enclosing Folder";
+"Open" = "Open";
+"Sort" = "Sort";
+"Scan the Disk Again" = "Scan the Disk Again";
+"Read This Folder Again" = "Read This Folder Again";
+"Scan the Whole Disk Again" = "Scan the Whole Disk Again";
+"Scan Folder..." = "Scan Folder...";
+"Find by Name" = "Find by Name";
+"Hide List" = "Hide List";
+"Show List" = "Show List";
+"Fit to Bubble" = "Fit to Bubble";
+"Undo Remove" = "Undo Remove";
+"Copy Path" = "Copy Path";
+"Select All" = "Select All";
+"Clear Selection" = "Clear Selection";
+"Remove Selected..." = "Remove Selected...";
+"Remove..." = "Remove...";
+"Biggest in the middle" = "Biggest in the middle";
+"Newest in the middle" = "Newest in the middle";
+"Oldest in the middle" = "Oldest in the middle";
+"By name" = "By name";
+"Choose a folder or a disk to see as bubbles" = "Choose a folder or a disk to see as bubbles";
+"Scan" = "Scan";
+
+/* toolbar and breadcrumb */
+"Back (Cmd-[)" = "Back (Cmd-[)";
+"Forward (Cmd-])" = "Forward (Cmd-])";
+"Dry run" = "Dry run";
+"Started with --dry-run: removals are only written to the log, nothing is touched" = "Started with --dry-run: removals are only written to the log, nothing is touched";
+"Limited scan: protected folders are locked. Click to give Full Disk Access" = "Limited scan: protected folders are locked. Click to give Full Disk Access";
+"Who sits in the middle" = "Who sits in the middle";
+"Find by name in this folder (Cmd-F)" = "Find by name in this folder (Cmd-F)";
+"The folder as a list (Cmd-Option-L)" = "The folder as a list (Cmd-Option-L)";
+"Scan the disk again (Cmd-R)" = "Scan the disk again (Cmd-R)";
+"Read this folder again (Cmd-R)" = "Read this folder again (Cmd-R)";
+"The whole disk" = "The whole disk";
+"smaller items" = "smaller items";
+"%@ available" = "%@ available";
+"%@ used of %@" = "%@ used of %@";
+"%@ used of %@. %@ available: %@ free now, %@ purgeable" = "%@ used of %@. %@ available: %@ free now, %@ purgeable";
+"This Mac has no Metal device, the bubbles cannot be drawn" = "This Mac has no Metal device, the bubbles cannot be drawn";
+
+/* status line and activity panel */
+"Waiting for your answer" = "Waiting for your answer";
+"Showing scan from %@ · checking what changed..." = "Showing scan from %@ · checking what changed...";
+"Reading %@ again... %@" = "Reading %@ again... %@";
+"Showing scan from %@ · refreshing... %@" = "Showing scan from %@ · refreshing... %@";
+"Scanning... %@" = "Scanning... %@";
+"Refresh stopped · showing scan from %@" = "Refresh stopped · showing scan from %@";
+"Scan stopped · the picture is partial" = "Scan stopped · the picture is partial";
+"Up to date" = "Up to date";
+"Up to date · changes on the disk show by themselves" = "Up to date · changes on the disk show by themselves";
+"Scanned %@" = "Scanned %@";
+"%@ · %@ · %@ files" = "%@ · %@ · %@ files";
+"%@ items" = "%@ items";
+"just now" = "just now";
+"%lld min ago" = "%lld min ago";
+"%lld h ago" = "%lld h ago";
+"%lld d ago" = "%lld d ago";
+"Show what every scanner thread is reading" = "Show what every scanner thread is reading";
+"Stop" = "Stop";
+"Stop the scan and keep what was read" = "Stop the scan and keep what was read";
+"%@ folders unreadable" = "%@ folders unreadable";
+"Folders read" = "Folders read";
+"Files read" = "Files read";
+"Folders waiting" = "Folders waiting";
+"Unreadable" = "Unreadable";
+"waiting" = "waiting";
+"Stopped" = "Stopped";
+"Done" = "Done";
+"Could not be read: they need Full Disk Access or administrator rights" = "Could not be read: they need Full Disk Access or administrator rights";
+"Could not be read: they need administrator rights" = "Could not be read: they need administrator rights";
+"Their sizes are unknown and count as hidden space" = "Their sizes are unknown and count as hidden space";
+"and %lld more" = "and %lld more";
+"about %@" = "about %@";
+"%lld s" = "%lld s";
+"%lld min %@ s" = "%lld min %@ s";
+
+/* sizes */
+"%lld bytes|one" = "%lld byte";
+"%lld bytes|other" = "%lld bytes";
+"KB" = "KB";
+"MB" = "MB";
+"GB" = "GB";
+"TB" = "TB";
+"PB" = "PB";
+
+/* bubbles on the canvas */
+"%@ smaller items|one" = "%@ smaller item";
+"%@ smaller items|other" = "%@ smaller items";
+"Hidden space" = "Hidden space";
+"Other system volumes" = "Other system volumes";
+
+/* hover card */
+"On disk" = "On disk";
+"Logical size" = "Logical size";
+", sparse" = ", sparse";
+"Files inside" = "Files inside";
+"Modified" = "Modified";
+"Cannot be removed: %@" = "Cannot be removed: %@";
+"Show Contents" = "Show Contents";
+"Show in Finder" = "Show in Finder";
+"Show Package Contents" = "Show Package Contents";
+"Deselect" = "Deselect";
+"Select" = "Select";
+"Add it to the selection (also Cmd-click or X)" = "Add it to the selection (also Cmd-click or X)";
+"The sealed system volume. Read only, nothing here can be removed" = "The sealed system volume. Read only, nothing here can be removed";
+"Swap, Preboot, Recovery and Update volumes of this disk" = "Swap, Preboot, Recovery and Update volumes of this disk";
+"Used space no folder accounts for: local snapshots, folders that could not be read, file system data" = "Used space no folder accounts for: local snapshots, folders that could not be read, file system data";
+"Too small to draw one by one. Click to see them" = "Too small to draw one by one. Click to see them";
+"A clone: it shares its space with other copies of the same data. The space is counted once, at one of the copies" = "A clone: it shares its space with other copies of the same data. The space is counted once, at one of the copies";
+"A hard link: one of several names of the same file. The space is counted once" = "A hard link: one of several names of the same file. The space is counted once";
+"Could not be read: needs Full Disk Access" = "Could not be read: needs Full Disk Access";
+"Could not be read: needs administrator rights" = "Could not be read: needs administrator rights";
+"Not opened in limited mode. Give Full Disk Access to see inside" = "Not opened in limited mode. Give Full Disk Access to see inside";
+"Another volume is mounted here, it is not part of this disk" = "Another volume is mounted here, it is not part of this disk";
+"In iCloud, not on this Mac" = "In iCloud, not on this Mac";
+"Protected by macOS" = "Protected by macOS";
+"A package: Finder shows it as one item" = "A package: Finder shows it as one item";
+"A package: Finder shows it as one item. Click for its actions" = "A package: Finder shows it as one item. Click for its actions";
+
+/* access card */
+"Let Oh my Bubbles see the whole disk" = "Let Oh my Bubbles see the whole disk";
+"Turn on the switch next to Oh my Bubbles in Full Disk Access, then press Relaunch" = "Turn on the switch next to Oh my Bubbles in Full Disk Access, then press Relaunch";
+"Without Full Disk Access macOS hides Documents, Desktop, Mail, Photos and other folders, and the picture has holes. You turn it on once in System Settings, the app never asks again. Nothing leaves this Mac" = "Without Full Disk Access macOS hides Documents, Desktop, Mail, Photos and other folders, and the picture has holes. You turn it on once in System Settings, the app never asks again. Nothing leaves this Mac";
+"Not now" = "Not now";
+"Open System Settings" = "Open System Settings";
+"Relaunch" = "Relaunch";
+"Not now scans what is allowed and shows the protected folders as locked bubbles" = "Not now scans what is allowed and shows the protected folders as locked bubbles";
+
+/* settings */
+"Appearance" = "Appearance";
+"Light" = "Light";
+"Dark" = "Dark";
+"Language" = "Language";
+"Follow changes on the disk" = "Follow changes on the disk";
+"New, changed and removed files show by themselves, also those from the time the app was closed. Off: the picture changes only when you scan" = "New, changed and removed files show by themselves, also those from the time the app was closed. Off: the picture changes only when you scan";
+"Bubbles per level" = "Bubbles per level";
+"Scanner threads" = "Scanner threads";
+"Automatic (%lld)" = "Automatic (%lld)";
+"Last scan on disk" = "Last scan on disk";
+"Cleared" = "Cleared";
+"Clear cache" = "Clear cache";
+"The cache lists the names of all files so the next launch is instant. It stays in your Library/Caches folder and never leaves this Mac" = "The cache lists the names of all files so the next launch is instant. It stays in your Library/Caches folder and never leaves this Mac";
+
+/* list and search */
+"Name" = "Name";
+"Size" = "Size";
+"Files" = "Files";
+"Items of this folder" = "Items of this folder";
+"Find by name in this folder" = "Find by name in this folder";
+"Close (Esc)" = "Close (Esc)";
+"Nothing found. Files under 1 MB are not searched by name" = "Nothing found. Files under 1 MB are not searched by name";
+
+/* selection tray */
+"Review" = "Review";
+"The selected items, biggest first" = "The selected items, biggest first";
+"Clear" = "Clear";
+"Remove the selected items (Cmd-Delete). Asks twice" = "Remove the selected items (Cmd-Delete). Asks twice";
+"will free about %@" = "will free about %@";
+"counting what it will free..." = "counting what it will free...";
+"%lld items|one" = "%lld item";
+"%lld items|other" = "%lld items";
+"%@ selected · %@ on disk · %@" = "%@ selected · %@ on disk · %@";
+"%lld selected items|one" = "%lld selected item";
+"%lld selected items|other" = "%lld selected items";
+"Take it out of the selection" = "Take it out of the selection";
+" · %lld inside not selected" = " · %lld inside not selected";
+"Show it in its folder" = "Show it in its folder";
+
+/* removal dialogs */
+"Are you sure?" = "Are you sure?";
+"Nothing here can be removed" = "Nothing here can be removed";
+"Do you want to remove \"%@\"?" = "Do you want to remove \"%@\"?";
+"Do you want to remove %lld items?|one" = "Do you want to remove %lld item?";
+"Do you want to remove %lld items?|other" = "Do you want to remove %lld items?";
+"Dry run: nothing will be touched" = "Dry run: nothing will be touched";
+"Cancel" = "Cancel";
+"Yes, I want to remove" = "Yes, I want to remove";
+"Yes, I'm sure" = "Yes, I'm sure";
+"%@. This cannot be undone" = "%@. This cannot be undone";
+"%@ after you empty the Trash" = "%@ after you empty the Trash";
+"%@ is shared with copies you keep and stays on disk" = "%@ is shared with copies you keep and stays on disk";
+"%@ on disk. Counting what will be freed..." = "%@ on disk. Counting what will be freed...";
+"%@ on disk. About %@ will be freed" = "%@ on disk. About %@ will be freed";
+"%lld items are protected and stay|one" = "%lld item is protected and stays";
+"%lld items are protected and stay|other" = "%lld items are protected and stay";
+"Delete permanently instead of moving to the Trash" = "Delete permanently instead of moving to the Trash";
+"Nothing will be removed" = "Nothing will be removed";
+"%@, %@ will be deleted permanently. This cannot be undone" = "%@, %@ will be deleted permanently. This cannot be undone";
+"%@, %@ will be moved to the Trash" = "%@, %@ will be moved to the Trash";
+"It will be at %@" = "It will be at %@";
+"%lld items stay where they are|one" = "%lld item stays where it is";
+"%lld items stay where they are|other" = "%lld items stay where they are";
+"%@: %@" = "%@: %@";
+
+/* toasts */
+"and %lld more not removed" = "and %lld more not removed";
+"Undo" = "Undo";
+"Close" = "Close";
+"Nothing was removed" = "Nothing was removed";
+"Dry run: %@ would be moved to the Trash (%@), nothing was touched" = "Dry run: %@ would be moved to the Trash (%@), nothing was touched";
+"Dry run: %@ would be deleted permanently (%@), nothing was touched" = "Dry run: %@ would be deleted permanently (%@), nothing was touched";
+"Written to removals.jsonl in %@" = "Written to removals.jsonl in %@";
+"Moved %@ to the Trash · %@ will be freed when you empty it" = "Moved %@ to the Trash · %@ will be freed when you empty it";
+"Now at %@" = "Now at %@";
+"Deleted %@ · %@ freed" = "Deleted %@ · %@ freed";
+"Nothing was put back" = "Nothing was put back";
+"Put back \"%@\"" = "Put back \"%@\"";
+"Put back %lld items|one" = "Put back %lld item";
+"Put back %lld items|other" = "Put back %lld items";
+"\"%@\" cannot be selected for removal: %@" = "\"%@\" cannot be selected for removal: %@";
+
+/* refusals and protection reasons */
+"Not a single file or folder" = "Not a single file or folder";
+"Not a full path" = "Not a full path";
+"Not a plain path" = "Not a plain path";
+"The disk itself" = "The disk itself";
+"Another volume is mounted here" = "Another volume is mounted here";
+"In iCloud: removing it here would remove it from iCloud too" = "In iCloud: removing it here would remove it from iCloud too";
+"Not scanned yet: give Full Disk Access first" = "Not scanned yet: give Full Disk Access first";
+"The volume is read only" = "The volume is read only";
+"Part of macOS" = "Part of macOS";
+"Swap and sleep image of macOS" = "Swap and sleep image of macOS";
+"A system store of the disk" = "A system store of the disk";
+"A standard folder: remove what is inside it instead" = "A standard folder: remove what is inside it instead";
+"Your home folder: remove what is inside it instead" = "Your home folder: remove what is inside it instead";
+"Already in the Trash: empty the Trash in Finder" = "Already in the Trash: empty the Trash in Finder";
+"Oh my Bubbles itself" = "Oh my Bubbles itself";
+"Docker.raw holds all Docker images and containers" = "Docker.raw holds all Docker images and containers";
+"This is a Photos library with all its pictures" = "This is a Photos library with all its pictures";
+"A .git folder holds the whole history of its project" = "A .git folder holds the whole history of its project";
+"A file inside an app: remove the whole app instead" = "A file inside an app: remove the whole app instead";
+"A folder of your Library: apps keep their data and settings here" = "A folder of your Library: apps keep their data and settings here";
+"Outside %@: never removed in this mode" = "Outside %@: never removed in this mode";
+"No longer there" = "No longer there";
+"Changed since the scan: scan again first" = "Changed since the scan: scan again first";
+"Needs administrator rights" = "Needs administrator rights";
+"No Trash for this volume" = "No Trash for this volume";
+"Already in the Trash at %@: empty the Trash or move it first" = "Already in the Trash at %@: empty the Trash or move it first";
+"The Trash is on another volume" = "The Trash is on another volume";
+"Removed, but the log could not be written: undo will not work" = "Removed, but the log could not be written: undo will not work";
+"Cannot create %@: %@" = "Cannot create %@: %@";
+"Outside %@" = "Outside %@";
+"Something else is at %@ now" = "Something else is at %@ now";
+"No longer in the Trash" = "No longer in the Trash";
+"Deleted permanently" = "Deleted permanently";
+
+/* settings */
+"General" = "General";
+"Auto" = "Auto";
+"Colors" = "Colors";
+"Ocean" = "Ocean";
+"Sunset" = "Sunset";
+"Forest" = "Forest";
+"Mono" = "Mono";
+"Candy" = "Candy";
+"Open at the folder I was in" = "Open at the folder I was in";
+"Limited mode" = "Limited mode";
+"Never asks for Full Disk Access: scans what macOS allows and shows protected folders as locked bubbles. Works from the next scan" = "Never asks for Full Disk Access: scans what macOS allows and shows protected folders as locked bubbles. Works from the next scan";
+"Removal" = "Removal";
+"Removed items go" = "Removed items go";
+"To the Trash" = "To the Trash";
+"Away for good" = "Away for good";
+"In the Trash everything keeps its full path, so it can be put back. The app still asks twice" = "In the Trash everything keeps its full path, so it can be put back. The app still asks twice";
+"Removed for good: it cannot be put back. The app still asks twice" = "Removed for good: it cannot be put back. The app still asks twice";
+"Advanced" = "Advanced";
+"Removal log" = "Removal log";
+"What was removed, when and where it went. Undo reads it. It never leaves this Mac" = "What was removed, when and where it went. Undo reads it. It never leaves this Mac";
+"Scanning" = "Scanning";

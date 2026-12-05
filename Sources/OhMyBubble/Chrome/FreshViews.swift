@@ -13,7 +13,7 @@ struct ListPanel: View {
     var body: some View {
         Table(rows, selection: $picked, sortOrder: $order) {
             TableColumn(tr("Name"), value: \.name) { item in
-                Text(item.flags.contains(.aggregate) ? tr("%lld smaller items", Int(item.items)) : item.name)
+                Text(item.flags.contains(.aggregate) ? trn("%@ smaller items", Int(item.items), shown: Int(item.items).formatted()) : item.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(item.name)

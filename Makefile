@@ -28,8 +28,6 @@ icon:
 uninstall:
 	rm -rf "$(HOME)/Applications/Oh my Bubbles.app"
 	rm -f "$(HOME)/.local/bin/ohmybubbles"
-	rm -rf "$(HOME)/Applications/Oh my Bubble.app"
-	rm -f "$(HOME)/.local/bin/ohmybubble"
 
 clean:
 	rm -rf "$(ROOT)/.build" "$(ROOT)/dist"

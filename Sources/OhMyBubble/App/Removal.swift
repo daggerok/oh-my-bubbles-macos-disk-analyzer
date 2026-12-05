@@ -102,7 +102,7 @@ extension AppState {
             let done = outcomes.filter { $0.error == nil }
             let size = done.reduce(0) { $0 + $1.size }
             var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { tr("%@: %@", name(outcome.path), $0) } })
-            let count = done.count == 1 ? "\"\(name(done[0].path))\"" : tr("%lld items", done.count)
+            let count = done.count == 1 ? "\"\(name(done[0].path))\"" : trn("%lld items", done.count)
             if done.isEmpty {
                 toast.lines = [tr("Nothing was removed")]
             } else if remover.dryRun {
@@ -136,7 +136,7 @@ extension AppState {
             let outcomes = await Task.detached { remover.undoLast() }.value
             let done = outcomes.filter { $0.error == nil }
             var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { tr("%@: %@", name(outcome.path), $0) } })
-            toast.lines = [done.isEmpty ? tr("Nothing was put back") : done.count == 1 ? tr("Put back \"%@\"", name(done[0].path)) : tr("Put back %lld items", done.count)]
+            toast.lines = [done.isEmpty ? tr("Nothing was put back") : done.count == 1 ? tr("Put back \"%@\"", name(done[0].path)) : trn("Put back %lld items", done.count)]
             show(toast)
             canUndo = remover.canUndo
             rescanFolders(done.compactMap { treePath(of: ProtectionPolicy.parent(of: $0.path)) })
@@ -248,6 +248,17 @@ extension AppState {
             case "search":
                 showsSearch = true
                 searchText = "main"
+            case "settings": break // the window opens in ContentView
+            case "language":
+                // a check of the live switch: the other language and color scheme for a few seconds, then back
+                let (was, colors) = (language, scheme)
+                showsList = true
+                try? await Task.sleep(for: .seconds(2))
+                language = was == .english ? .russian : .english
+                scheme = .forest
+                try? await Task.sleep(for: .seconds(7))
+                language = was
+                scheme = colors
             case "live": break // only keeps following the disk on while the window is covered (checks of live updates)
             case "panel":
                 showsActivity = true

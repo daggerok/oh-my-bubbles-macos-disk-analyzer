@@ -29,7 +29,7 @@ struct SelectionTray: View {
     private func summary(_ count: Int) -> String {
         let size = ByteFormat.string(state.selection.total)
         let free = state.willFree.map { tr("will free about %@", ByteFormat.string($0)) } ?? tr("counting what it will free...")
-        let items = count == 1 ? tr("1 item") : tr("%lld items", count)
+        let items = trn("%lld items", count)
         return tr("%@ selected · %@ on disk · %@", items, size, free)
     }
 }
@@ -41,7 +41,7 @@ private struct ReviewList: View {
     var body: some View {
         let picks = state.selection.roots
         VStack(alignment: .leading, spacing: 8) {
-            Text(picks.count == 1 ? tr("1 selected item") : tr("%lld selected items", picks.count)).font(.headline)
+            Text(trn("%lld selected items", picks.count)).font(.headline)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(picks, id: \.path) { pick in

@@ -94,6 +94,15 @@ Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `B
 - Quiet rounds run every 10 s while the window can be seen and nothing else is going on: no spinner, no panel
 - `FileTree.search` finds names below a folder; the list panel and the search panel float over the canvas
 - A folder of its own (argument, Scan Folder, drop) is one more copy of the app started on that folder
-- `BubbleCore/L10n`: `tr("English text")`, English is the key, `Strings.ru` the Russian table. A test reads every
-  `tr("...")` of the sources and wants a Russian line with the same `%@` and `%lld` for each
+- `BubbleCore/L10n`: `tr("English text")`, English is the key. The tables are `Resources/en.lproj/Localizable.strings`
+  and `Resources/ru.lproj/Localizable.strings`, read once at launch (`Localization.load`). A test reads every `tr("...")`
+  and `trn("...")` of the sources and wants a line with the same `%@` and `%lld` in both tables, and no line without a use
+- Counts go through `trn(key, count)`: the table holds `key|one` and `key|other` in English, `key|one`, `key|few` and
+  `key|many` in Russian (`Strings.plural` is the rule table)
+- The language changes while the app runs: `tr` reads it through Observation, so every view that shows a text draws
+  again; `AppState.language` also draws the canvas again. English is the default
+- `BubbleCore/Colors`: `BubbleScheme` holds the five color schemes with a light and a dark set, `LabelInk` picks dark
+  or light text by WCAG contrast; a test wants 4.5 or better for every color of every scheme
+- Settings (`Chrome/SettingsView.swift`) are four groups, kept by `Preferences` in the user defaults of the bundle id;
+  a check of the app (`--demo`, `--smoke`) keeps none of its changes
 
