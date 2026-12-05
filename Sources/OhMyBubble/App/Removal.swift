@@ -222,6 +222,19 @@ extension AppState {
                 goBack()
                 try? await Task.sleep(for: .seconds(1.2 * options.slow))
                 sort = .name
+            case "open":
+                // into the biggest folder and stay there (with `--freeze`: one moment of the way in)
+                if let folder = level.items.first(where: { $0.canOpen }) { open(folder) }
+            case "back":
+                if let folder = level.items.first(where: { $0.canOpen }) { open(folder) }
+                let hold = canvas.freeze
+                canvas.freeze = nil
+                try? await Task.sleep(for: .seconds(1.2 * options.slow))
+                canvas.freeze = hold
+                goBack()
+            case "panel":
+                showsActivity = true
+                justFinished = true
             case "fit": WindowFit.fit(canvas)
             case "info": pin(item, at: CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY))
             case "dialog1": requestRemoval(of: level.items.filter(\.isReal))

@@ -1,4 +1,5 @@
 import AppKit
+import BubbleCore
 import MetalKit
 import QuartzCore
 import SwiftUI
@@ -58,7 +59,29 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     private var laidOut = CGSize.zero
     /// Stretches every animation, for looking at a transition frame by frame (`--slow <factor>`)
     var slow: Double = 1
+    /// Stops every animation at this part of its way (0...1), to look at one moment of it (`--freeze <part>`)
+    var freeze: Double?
     private let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+
+    /// A folder opening like water (owner request R21): the clicked bubble spreads to the corners, breaks into
+    /// drops, the drops grow into the children. Going back plays it from the end. The numbers are `SplashTimeline`
+    private struct Splash {
+        /// true: into the folder; false: back to its parent
+        var entering: Bool
+        var massID: UInt64
+        var massAt: SpriteState
+        var cover: SpriteState
+        /// Carries the parent level out of the window as the bubble grows
+        var zoom: Zoom
+        /// The level that is not the new picture; their ids carry `ghostBit` so they never meet a real one
+        var ghosts: [Sprite]
+        var parentAt: [UInt64: SpriteState]
+        var childAt: [UInt64: SpriteState]
+        var delay: [UInt64: Float]
+        var water: SIMD4<Float>
+    }
+    private var splash: Splash?
+    private static let ghostBit: UInt64 = 1 << 62
     private let epoch = CACurrentMediaTime()
 
     /// Runs frames while something moves: full rate for a zoom or a morph, a slow breath for the pulse of
@@ -101,8 +124,15 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     // MARK: geometry
 
     /// Radius of the level circle in points
-    var levelRadius: CGFloat { max(min(bounds.width, bounds.height) / 2 - 18, 10) }
-    private var origin: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
+    /// Points per layout unit: half the height of the area the bubbles spread over
+    var levelRadius: CGFloat { max((bounds.height - bottomInset) / 2 - margin, 10) }
+    /// Width over height of that area: a level below the disk fills the whole rectangle (owner request R20)
+    var levelAspect: CGFloat { max(bounds.width / 2 - margin, 10) / levelRadius }
+    private let margin: CGFloat = 14
+    private var origin: CGPoint { CGPoint(x: bounds.midX, y: (bounds.height - bottomInset) / 2) }
+    /// The strip at the bottom that belongs to the status line. Constant: whatever floats over the canvas, the
+    /// picture keeps its size and place
+    let bottomInset = WindowFit.bottomBar
 
     override func layout() {
         super.layout()
@@ -138,10 +168,53 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         var targets: [UInt64: SpriteState] = [:]
         for sprite in scene.sprites { targets[sprite.id] = SpriteState(x: sprite.x, y: sprite.y, r: sprite.r, alpha: 1) }
 
+        if var running = splash, scene.place == place, animated, animationLength > 0 {
+            // the same place got fresher numbers while its splash is on the way: the splash goes on with them
+            var real: [UInt64: SpriteState] = [:]
+            for sprite in scene.sprites where sprite.layer != .container { real[sprite.id] = targets[sprite.id] }
+            if running.entering {
+                let children = scene.sprites.filter { $0.layer == .bubble }
+                running.childAt = real
+                running.delay = Dictionary(
+                    zip(children.map(\.id), SplashTimeline.delays(radii: children.map(\.r))), uniquingKeysWith: { first, _ in first })
+            } else if let mass = real[running.massID], mass.r > 0 {
+                running.parentAt = real
+                running.massAt = mass
+                running.zoom = Zoom(from: mass, to: running.cover)
+            }
+            if running.entering || real[running.massID] != nil {
+                splash = running
+                sprites = scene.sprites
+                from = targets
+                to = targets
+                for sprite in scene.sprites where now[sprite.id] == nil { now[sprite.id] = targets[sprite.id] }
+                now = now.filter { targets[$0.key] != nil }
+                hasPulse = scene.sprites.contains { $0.pulse }
+                prepareLabels()
+                return
+            }
+        }
+        if splash != nil {
+            // a new picture in the middle of a splash: the real bubbles go on from where they are, the rest is dropped
+            splash = nil
+            sprites.removeAll { now[$0.id] == nil }
+        }
         var zoom: Zoom?
         if scene.place != place {
             let oldContainer = sprites.first { $0.layer == .container && !leaving.contains($0.id) }?.id
             let newContainer = scene.sprites.first { $0.layer == .container }?.id
+            if animated, !reduceMotion {
+                if let id = newContainer, old[id] != nil, previous[id]?.layer == .bubble {
+                    place = scene.place
+                    startSplash(scene, opened: id, entering: true, old: old, targets: targets)
+                    return
+                }
+                if let id = oldContainer, targets[id] != nil, scene.sprites.contains(where: { $0.id == id && $0.layer == .bubble }) {
+                    place = scene.place
+                    startSplash(scene, opened: id, entering: false, old: old, targets: targets)
+                    return
+                }
+            }
             for anchor in [oldContainer, newContainer].compactMap({ $0 }) {
                 if let before = old[anchor], let after = targets[anchor], before.r > 0, after.r > 0 {
                     zoom = Zoom(from: before, to: after)
@@ -211,13 +284,58 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         updatePace()
     }
 
+    private func startSplash(_ scene: Picture, opened: UInt64, entering: Bool, old: [UInt64: SpriteState], targets: [UInt64: SpriteState]) {
+        let aspect = Float(levelAspect)
+        // a little over the corner, so the wavy rim never shows the background
+        let cover = SpriteState(x: 0, y: 0, r: hypot(max(aspect, 0.1), 1.1) * 1.1, alpha: 1)
+        let ghostSide = sprites.filter { !leaving.contains($0.id) && $0.layer != .container && old[$0.id] != nil }
+        var ghosts: [Sprite] = []
+        var ghostAt: [UInt64: SpriteState] = [:]
+        for var sprite in ghostSide {
+            ghostAt[sprite.id | Self.ghostBit] = old[sprite.id]
+            sprite.id |= Self.ghostBit
+            sprite.pulse = false
+            ghosts.append(sprite)
+        }
+        var realAt: [UInt64: SpriteState] = [:]
+        for sprite in scene.sprites where sprite.layer != .container { realAt[sprite.id] = targets[sprite.id] }
+        let massID = entering ? opened | Self.ghostBit : opened
+        let parentAt = entering ? ghostAt : realAt, childAt = entering ? realAt : ghostAt
+        guard let massAt = parentAt[massID], massAt.r > 0 else { return show(scene, animated: false) }
+        let children = (entering ? scene.sprites : ghosts).filter { $0.layer == .bubble && childAt[$0.id] != nil }
+        let delays = SplashTimeline.delays(radii: children.map { childAt[$0.id]!.r })
+        var water = (entering ? ghosts : scene.sprites).first { $0.id == massID }?.fill ?? SIMD4(0.5, 0.5, 0.5, 1)
+        water.w = 1
+        splash = Splash(
+            entering: entering, massID: massID, massAt: massAt, cover: cover, zoom: Zoom(from: massAt, to: cover), ghosts: ghosts,
+            parentAt: parentAt, childAt: childAt, delay: Dictionary(zip(children.map(\.id), delays), uniquingKeysWith: { first, _ in first }),
+            water: water)
+        sprites = scene.sprites
+        leaving = []
+        from = targets
+        to = targets
+        now = targets
+        hasPulse = scene.sprites.contains { $0.pulse }
+        prepareLabels()
+        animationLength = SplashTimeline.duration * slow
+        animationStart = CACurrentMediaTime()
+        lastFrame = 0
+        updatePace()
+    }
+
     private func prepareLabels() {
         let scale = levelRadius
-        let entries = sprites.compactMap { sprite -> (sprite: Sprite, radius: CGFloat)? in
+        var entries = sprites.compactMap { sprite -> (sprite: Sprite, radius: CGFloat)? in
             guard sprite.label != nil, let target = to[sprite.id], !leaving.contains(sprite.id) || from[sprite.id] != nil
             else { return nil }
             let radius = leaving.contains(sprite.id) ? from[sprite.id]!.r : target.r
             return (sprite, CGFloat(radius) * scale)
+        }
+        if let splash {
+            for ghost in splash.ghosts where ghost.label != nil {
+                guard let at = splash.parentAt[ghost.id] ?? splash.childAt[ghost.id] else { continue }
+                entries.append((ghost, CGFloat(at.r) * scale))
+            }
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -229,8 +347,9 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         now = [:]
         sprites.removeAll { leaving.contains($0.id) }
         for sprite in sprites { now[sprite.id] = to[sprite.id] }
-        if !leaving.isEmpty {
+        if !leaving.isEmpty || splash != nil {
             leaving = []
+            splash = nil
             prepareLabels()
         }
         from = now
@@ -245,8 +364,9 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         if frameLog != nil, lastFrame > 0 { frameLog?.append(time - lastFrame) }
         lastFrame = time
         var progress: Float = 1
+        var linear: Float = 1
         if animationLength > 0 {
-            let linear = Float(min(max((time - animationStart) / animationLength, 0), 1))
+            linear = Float(min(max((time - animationStart) / animationLength, 0), freeze ?? 1))
             progress = linear < 0.5 ? 4 * linear * linear * linear : 1 - pow(-2 * linear + 2, 3) / 2
             if linear >= 1 {
                 animationLength = 0
@@ -269,28 +389,22 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         instances.removeAll(keepingCapacity: true)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for sprite in sprites {
-            guard let end = to[sprite.id] else { continue }
-            var state = end
-            if animationLength > 0, let start = from[sprite.id] {
-                state = start.mixed(with: end, progress)
-                // what leaves fades early, what arrives fades in late, so the two pictures do not fight
-                if leaving.contains(sprite.id) { state.alpha = start.alpha * max(1 - progress * 1.8, 0) }
-            }
-            now[sprite.id] = state
-            if sprite.label != nil {
+        if let splash, animationLength > 0 {
+            drawSplash(splash, splash.entering ? linear : 1 - linear, scale: scale)
+        } else {
+            for sprite in sprites {
+                guard let end = to[sprite.id] else { continue }
+                var state = end
+                if animationLength > 0, let start = from[sprite.id] {
+                    state = start.mixed(with: end, progress)
+                    // what leaves fades early, what arrives fades in late, so the two pictures do not fight
+                    if leaving.contains(sprite.id) { state.alpha = start.alpha * max(1 - progress * 1.8, 0) }
+                }
+                now[sprite.id] = state
                 let reference = leaving.contains(sprite.id) ? (from[sprite.id]?.r ?? end.r) : end.r
-                labels.place(
-                    sprite.id,
-                    center: CGPoint(x: origin.x + CGFloat(state.x) * scale, y: origin.y + CGFloat(state.y) * scale),
-                    scale: reference > 0 ? CGFloat(state.r / reference) : 1, alpha: state.alpha)
+                label(sprite, state, reference: reference, alpha: state.alpha, scale: scale)
+                emit(sprite, state)
             }
-            guard state.alpha > 0.003, state.r > 0 else { continue }
-            instances.append(BubbleRenderer.Instance(
-                center: SIMD2(state.x, state.y), radius: state.r, alpha: state.alpha, color: sprite.fill, ring: sprite.ring,
-                params: SIMD4(
-                    sprite.style.rawValue, sprite.style == .gauge ? sprite.gauge : (hoverAmount[sprite.id] ?? 0), sprite.ringWidth,
-                    (sprite.id == hovered || sprite.id == marked ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0))))
         }
         CATransaction.commit()
         if metalView.isPaused == hoverMoving { updatePace() }
@@ -299,6 +413,77 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             viewport: SIMD2(Float(bounds.width), Float(bounds.height)), origin: SIMD2(Float(origin.x), Float(origin.y)),
             scale: Float(scale), pixels: Float(window?.backingScaleFactor ?? 2), time: Float(time - epoch))
         renderer.draw(instances, uniforms: uniforms, descriptor: descriptor, drawable: view.currentDrawable)
+    }
+
+    private func label(_ sprite: Sprite, _ state: SpriteState, reference: Float, alpha: Float, scale: CGFloat) {
+        guard sprite.label != nil else { return }
+        labels.place(
+            sprite.id,
+            center: CGPoint(x: origin.x + CGFloat(state.x) * scale, y: origin.y + CGFloat(state.y) * scale),
+            scale: reference > 0 ? CGFloat(state.r / reference) : 1, alpha: alpha)
+    }
+
+    private func emit(_ sprite: Sprite, _ state: SpriteState, wobble: Float = 0) {
+        guard state.alpha > 0.003, state.r > 0 else { return }
+        let lit = sprite.id == hovered || sprite.id == marked
+        instances.append(BubbleRenderer.Instance(
+            center: SIMD2(state.x, state.y), radius: state.r, alpha: state.alpha, color: sprite.fill, ring: sprite.ring,
+            params: SIMD4(
+                sprite.style.rawValue, sprite.style == .gauge ? sprite.gauge : (hoverAmount[sprite.id] ?? 0), sprite.ringWidth,
+                (lit ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0)),
+            extra: SIMD4(wobble, 0, 0, 0)))
+    }
+
+    /// One frame of the splash at `u`: 0 the parent level, 1 the opened folder
+    private func drawSplash(_ splash: Splash, _ u: Float, scale: CGFloat) {
+        let mass = SplashTimeline.mass(u), neighbour = SplashTimeline.neighbour(u)
+        let parents = splash.entering ? splash.ghosts : sprites
+        let children = splash.entering ? sprites : splash.ghosts
+
+        func pushedOut(_ layer: Sprite.Layer) {
+            for sprite in parents where sprite.layer == layer && sprite.id != splash.massID {
+                guard let at = splash.parentAt[sprite.id] else { continue }
+                var state = at.mixed(with: splash.zoom.apply(at), neighbour.move)
+                state.alpha = at.alpha * neighbour.alpha
+                if !splash.entering { now[sprite.id] = state }
+                label(sprite, state, reference: at.r, alpha: state.alpha, scale: scale)
+                emit(sprite, state)
+            }
+        }
+        pushedOut(.bubble)
+        if var sprite = parents.first(where: { $0.id == splash.massID }) {
+            var state = splash.massAt.mixed(with: splash.cover, mass.grow)
+            state.alpha = splash.massAt.alpha * mass.alpha
+            if !splash.entering { now[sprite.id] = state }
+            label(sprite, state, reference: splash.massAt.r, alpha: state.alpha * (1 - mass.plain), scale: scale)
+            sprite.fill.w += (1 - sprite.fill.w) * mass.plain
+            sprite.ring.w *= 1 - mass.plain
+            emit(sprite, state, wobble: mass.wobble)
+        }
+        // what was inside the clicked bubble (the preview of its children) goes with it
+        pushedOut(.preview)
+
+        let late = SplashTimeline.inside(u)
+        for var sprite in children where sprite.layer != .container {
+            guard let at = splash.childAt[sprite.id] else { continue }
+            var state = at
+            var wobble: Float = 0
+            if sprite.layer == .bubble {
+                let drop = SplashTimeline.drop(u, delay: splash.delay[sprite.id] ?? 0)
+                state.r = at.r * drop.size
+                state.alpha = at.alpha * drop.alpha
+                wobble = drop.wobble * 0.7
+                label(sprite, state, reference: at.r, alpha: state.alpha * drop.label, scale: scale)
+                var water = splash.water
+                water.w = sprite.fill.w
+                sprite.fill = water + (sprite.fill - water) * drop.tint
+                sprite.ring.w *= drop.tint
+            } else {
+                state.alpha = at.alpha * late
+            }
+            if splash.entering { now[sprite.id] = state }
+            emit(sprite, state, wobble: wobble)
+        }
     }
 
     var isAnimating: Bool { animationLength > 0 }
@@ -363,8 +548,8 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             actions.click(sprite.item, point)
             return
         }
-        let dx = point.x - origin.x, dy = point.y - origin.y
-        if dx * dx + dy * dy > levelRadius * levelRadius { actions.clickOutside() } else { actions.click(nil, point) }
+// empty space between the bubbles: closes an open card, else goes to the parent folder
+        actions.clickOutside()
     }
 
     override func mouseDown(with event: NSEvent) {

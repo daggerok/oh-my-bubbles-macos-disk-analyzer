@@ -15,7 +15,10 @@ public struct Circle: Sendable, Equatable {
 /// origin, so the cluster grows as a spiral around the first circle.
 /// The position of a circle depends only on the circles before it, never on the ones after
 public enum CirclePacker {
-    public static func pack(_ radii: [Double]) -> [Circle] {
+    /// - aspect: width over height of the space to fill. 1 grows a round cluster; 1.6 lets it grow 1.6 times
+    ///   further sideways than up and down, so the cluster becomes an oval that fills a wide rectangle
+    public static func pack(_ radii: [Double], aspect: Double = 1) -> [Circle] {
+        let stretch = 1 / max(aspect, 0.05)
         var circles = radii.map { Circle(r: max($0, 1e-9)) }
         let count = circles.count
         guard count > 1 else { return circles }
@@ -35,7 +38,8 @@ public enum CirclePacker {
             let sum = first.r + second.r
             let x = (first.x * second.r + second.x * first.r) / sum
             let y = (first.y * second.r + second.y * first.r) / sum
-            return x * x + y * y
+            // "closest to the origin" measured in the squeezed space: sideways counts less in a wide rectangle
+            return x * x * stretch * stretch + y * y
         }
 
         var index = 3

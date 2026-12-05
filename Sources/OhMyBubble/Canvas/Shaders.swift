@@ -12,6 +12,7 @@ enum Shaders {
         float4 color;    // fill
         float4 ring;     // ring color
         float4 params;   // x style, y gauge fraction, z ring width in points, w 1 hovered + 2 still being scanned
+        float4 extra;    // x how wavy the rim is, 0...1
     };
 
     struct Uniforms {
@@ -31,6 +32,7 @@ enum Shaders {
         float4 color;
         float4 ring;
         float4 params;
+        float wobble;
     };
 
     vertex Fragment bubble_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
@@ -42,7 +44,7 @@ enum Shaders {
         float lift = int(instance.params.x + 0.5) == 4 ? 0.0 : instance.params.y;
         float radius = instance.radius * uniforms.scale * (1.0 + 0.03 * lift);
         float2 center = uniforms.origin + instance.center * uniforms.scale;
-        float2 local = corner * (radius + 1.5);
+        float2 local = corner * (radius * (1.0 + 0.08 * instance.extra.x) + 1.5);
         float2 point = center + local;
         Fragment out;
         out.position = float4(point.x / uniforms.viewport.x * 2.0 - 1.0, 1.0 - point.y / uniforms.viewport.y * 2.0, 0.0, 1.0);
@@ -52,11 +54,19 @@ enum Shaders {
         out.color = instance.color;
         out.ring = instance.ring;
         out.params = instance.params;
+        out.wobble = instance.extra.x;
         return out;
     }
 
     fragment float4 bubble_fragment(Fragment in [[stage_in]], constant Uniforms &uniforms [[buffer(1)]]) {
-        float distance = length(in.local) - in.radius;
+        float edge = in.radius;
+        if (in.wobble > 0.0) {
+            // water: the rim waves around the circle and never stands still
+            float angle = atan2(in.local.y, in.local.x);
+            edge *= 1.0 + in.wobble * (0.035 * sin(angle * 5.0 + uniforms.time * 7.0)
+                + 0.022 * sin(angle * 9.0 - uniforms.time * 5.0) + 0.012 * sin(angle * 14.0 + uniforms.time * 11.0));
+        }
+        float distance = length(in.local) - edge;
         float disc = clamp(0.5 - distance * uniforms.pixels, 0.0, 1.0);
         if (disc <= 0.0) { discard_fragment(); }
         int style = int(in.params.x + 0.5);

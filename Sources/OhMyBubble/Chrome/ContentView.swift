@@ -6,7 +6,9 @@ struct ContentView: View {
     @Bindable var state: AppState
 
     var body: some View {
-        VStack(spacing: 0) {
+        // the canvas fills the whole window and its picture depends on the window size only (owner report R19):
+        // the status line has a fixed strip at the bottom, every panel and message floats over the canvas
+        ZStack(alignment: .bottom) {
             ZStack(alignment: .topLeading) {
                 BubbleCanvas(view: state.canvas)
                 if let hover = state.hover, state.card == .none {
@@ -23,14 +25,14 @@ struct ContentView: View {
                 }
                 if let toast = state.toast {
                     ToastView(state: state, toast: toast)
-                        .padding(.bottom, 14)
+                        .padding(.bottom, WindowFit.bottomBar + 14)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .transition(.opacity)
                 }
                 if state.card != .none {
                     // at the bottom, so the disk bubble with used and available stays readable above it
                     AccessCard(state: state)
-                        .padding(.bottom, 26)
+                        .padding(.bottom, WindowFit.bottomBar + 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
                 if !state.hasMetal {
@@ -38,12 +40,18 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            if state.showsActivity, state.scanning || state.justFinished {
+            VStack(spacing: 0) {
+                if state.showsActivity, state.scanning || state.justFinished {
+                    ActivityPanel(state: state)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 Divider()
-                ActivityPanel(state: state)
+                BottomBar(state: state)
+                    .background(.bar)
             }
-            Divider()
-            BottomBar(state: state)
+            .animation(.easeOut(duration: 0.2), value: state.showsActivity && (state.scanning || state.justFinished))
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
@@ -267,7 +275,9 @@ struct ActivityPanel: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.bar)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
     }
 
     private func counter(_ name: String, _ value: Int) -> some View {
