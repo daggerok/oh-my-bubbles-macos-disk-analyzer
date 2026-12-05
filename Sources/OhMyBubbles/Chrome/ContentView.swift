@@ -278,10 +278,15 @@ struct BottomBar: View {
                     .help(tr("Folders only macOS can read. This is normal"))
                     .accessibilityLabel(tr("Folders only macOS can read. This is normal"))
             }
+            if let reason = state.holdReason, state.stoppedFor == nil {
+                // why the scan or the search goes slower than it could
+                Text(state.text(for: reason, stopped: false)).foregroundStyle(.orange).lineLimit(1).layoutPriority(2)
+            }
             Spacer(minLength: 4)
             if state.location != .disk {
                 Text(summary).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head).layoutPriority(2)
             }
+            if state.showsUsage || state.memoryLevel != .fine { UsageChip(state: state).layoutPriority(3) }
         }
         .popover(isPresented: $showsUnreadable, arrowEdge: .top) { UnreadableList(state: state) }
         // the check of this list by a picture: `--demo unreadable` opens it when the scan ends
@@ -294,6 +299,7 @@ struct BottomBar: View {
 
     private var status: String {
         if state.card != .none { return tr("Waiting for your answer") }
+        if let reason = state.stoppedFor, !state.scanningLoud { return state.text(for: reason, stopped: true) }
         if state.catchingUp, let scanned = state.scannedAt { return tr("Showing scan from %@ · checking what changed...", ago(scanned)) }
         if state.scanningLoud, state.scope != nil { return tr("Reading again:") }
         if state.scanningLoud {
@@ -334,13 +340,14 @@ struct ActivityPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 16) {
-                counter(tr("Folders read"), state.progress.directories)
-                counter(tr("Files read"), state.progress.files)
-                counter(tr("Folders waiting"), state.activity.waiting)
-                counter(tr("Unreadable"), state.progress.unreadable)
+                Fact(name: tr("Folders read"), value: state.progress.directories.formatted())
+                Fact(name: tr("Files read"), value: state.progress.files.formatted())
+                Fact(name: tr("Folders waiting"), value: state.activity.waiting.formatted())
+                Fact(name: tr("Unreadable"), value: state.progress.unreadable.formatted())
                 Spacer()
             }
-            .padding(.bottom, 3)
+            // what the app itself takes while it reads
+            UsageRow(state: state).padding(.bottom, 3)
             ForEach(Array(state.activity.reading.enumerated()), id: \.offset) { index, path in
                 HStack(spacing: 8) {
                     Text("\(index + 1)").foregroundStyle(.tertiary).frame(width: 18, alignment: .trailing)
@@ -362,12 +369,5 @@ struct ActivityPanel: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-    }
-
-    private func counter(_ name: String, _ value: Int) -> some View {
-        HStack(spacing: 4) {
-            Text(name).foregroundStyle(.tertiary)
-            Text(value.formatted()).foregroundStyle(.secondary)
-        }
     }
 }

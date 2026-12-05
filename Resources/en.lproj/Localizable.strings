@@ -434,3 +434,27 @@
 "%lld of your folders could not be read|other" = "%lld of your folders could not be read";
 "%lld system folders only macOS can read|one" = "%lld system folder only macOS can read";
 "%lld system folders only macOS can read|other" = "%lld system folders only macOS can read";
+
+/* What the app itself uses, and how it holds back */
+"Stopped: the app reached its memory limit of %@" = "Stopped: the app reached its memory limit of %@";
+"Stopped: the Mac is out of memory" = "Stopped: the Mac is out of memory";
+"Slowed down: close to the memory limit of %@" = "Slowed down: close to the memory limit of %@";
+"Slowed down: the Mac is short of memory" = "Slowed down: the Mac is short of memory";
+"Slowed down: the Mac is hot" = "Slowed down: the Mac is hot";
+"Slowed down: other apps are busy" = "Slowed down: other apps are busy";
+"Slowed down: Low Power Mode is on" = "Slowed down: Low Power Mode is on";
+"Slowed down: the app is in the background" = "Slowed down: the app is in the background";
+"Memory" = "Memory";
+"%@ of %@" = "%@ of %@";
+"CPU now" = "CPU now";
+"CPU time" = "CPU time";
+"Threads" = "Threads";
+"Read from disk" = "Read from disk";
+"Energy" = "Energy";
+"%@ Wh" = "%@ Wh";
+"What Oh my Bubbles itself uses: memory and processor. Click for more" = "What Oh my Bubbles itself uses: memory and processor. Click for more";
+"What the app itself uses" = "What the app itself uses";
+"The app keeps under its memory limit and steps back when the Mac is busy, hot or on Low Power Mode. The limit is in Settings -> Advanced" = "The app keeps under its memory limit and steps back when the Mac is busy, hot or on Low Power Mode. The limit is in Settings -> Advanced";
+"Show what the app itself uses" = "Show what the app itself uses";
+"Memory limit of the app" = "Memory limit of the app";
+"Memory and processor of the app in the status line. Close to the limit the app drops its lists, pauses the duplicate search and reads with fewer threads; at the limit it stops and says so. It also steps back when the Mac is busy, hot or on Low Power Mode" = "Memory and processor of the app in the status line. Close to the limit the app drops its lists, pauses the duplicate search and reads with fewer threads; at the limit it stops and says so. It also steps back when the Mac is busy, hot or on Low Power Mode";

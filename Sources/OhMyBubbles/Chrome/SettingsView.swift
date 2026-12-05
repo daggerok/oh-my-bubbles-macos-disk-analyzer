@@ -4,7 +4,7 @@ import SwiftUI
 /// Everything that can be set, in four groups. Each choice is kept in the user defaults of the app and works at once
 struct SettingsView: View {
     @Bindable var state: AppState
-    @State private var threads = Preferences.threads
+    @State private var threads = min(Preferences.threads, Preferences.performanceCores)
     @State private var cleared = false
 
     var body: some View {
@@ -28,7 +28,7 @@ struct SettingsView: View {
             Section(tr("Scanning")) {
                 Picker(tr("Scanner threads"), selection: $threads) {
                     Text(tr("Automatic (%lld)", Preferences.effectiveThreadsWhenAutomatic)).tag(0)
-                    ForEach([2, 4, 8, 12, 16], id: \.self) { Text("\($0)").tag($0) }
+                    ForEach([1, 2, 4, 6, 8, 12, 16].filter { $0 <= Preferences.performanceCores }, id: \.self) { Text("\($0)").tag($0) }
                 }
                 .onChange(of: threads) { Preferences.threads = threads }
                 Toggle(tr("Follow changes on the disk"), isOn: $state.keepsFresh)
@@ -51,6 +51,11 @@ struct SettingsView: View {
                     : tr("In the Trash everything keeps its full path, so it can be put back. The app still asks twice"))
             }
             Section(tr("Advanced")) {
+                Toggle(tr("Show what the app itself uses"), isOn: $state.showsUsage)
+                Picker(tr("Memory limit of the app"), selection: $state.memoryBudget) {
+                    ForEach(ResourcePolicy.budgets, id: \.self) { Text(ByteFormat.string($0)).tag($0) }
+                }
+                note(tr("Memory and processor of the app in the status line. Close to the limit the app drops its lists, pauses the duplicate search and reads with fewer threads; at the limit it stops and says so. It also steps back when the Mac is busy, hot or on Low Power Mode"))
                 LabeledContent(tr("Last scan on disk")) {
                     Button(cleared ? tr("Cleared") : tr("Clear cache")) {
                         state.clearCache()

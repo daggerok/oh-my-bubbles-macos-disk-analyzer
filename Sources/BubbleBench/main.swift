@@ -56,6 +56,10 @@ case "scan":
         mark = Date()
         let loaded = cache.load(volumeUUID: "", rootPath: rootPath)
         print(String(format: "cache save %.2f s load %.2f s", saved, Date().timeIntervalSince(mark)), "file \(ByteFormat.string(bytes)) equal \(loaded == tree)")
+        // what a quit of 1.3.1 did on the main thread after quiet rounds: tidy the tree, then write it
+        mark = Date()
+        let tidy = tree.compacted()
+        print(String(format: "compacting %.2f s", Date().timeIntervalSince(mark)), "nodes \(tidy.count)")
         cache.clear()
     }
 case "shares":
