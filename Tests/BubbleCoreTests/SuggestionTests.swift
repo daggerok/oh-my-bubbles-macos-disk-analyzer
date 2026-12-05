@@ -8,7 +8,7 @@ private let fresh = now - 2 * day
 private let stale = now - 90 * day
 
 /// A made-up disk for the rules: folders and files with a size and a time
-private indirect enum Item {
+indirect enum Item {
     case folder(String, UInt32, [Item])
     case file(String, Int64, UInt32)
 
@@ -17,7 +17,7 @@ private indirect enum Item {
     static func data(_ megabytes: Int64, _ time: UInt32 = stale) -> Item { .file("data.bin", megabytes * MB, time) }
 }
 
-private func tree(_ items: [Item]) -> FileTree {
+func tree(_ items: [Item]) -> FileTree {
     var builder = TreeBuilder(tree: FileTree(rootPath: "/", rootName: "disk"))
     var nextID: UInt64 = 100
     var queue: [(UInt32, [Item])] = [(0, items)]

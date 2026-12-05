@@ -484,7 +484,8 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
                 sprite.style.rawValue, sprite.style == .gauge ? sprite.gauge : (hoverAmount[sprite.id] ?? 0), sprite.ringWidth,
                 (lit ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0)
                     + (leaving.contains(sprite.id) ? 0 : (sprite.mark != 0 ? sprite.mark : (selectAmount[sprite.id] != nil ? selectKind[sprite.id] ?? 0 : 0)))
-                    + (sprite.id == focused && sprite.layer == .bubble && !leaving.contains(sprite.id) ? 16 : 0)),
+                    + (sprite.id == focused && sprite.layer == .bubble && !leaving.contains(sprite.id) ? 16 : 0)
+                    + (sprite.twin && !leaving.contains(sprite.id) ? 32 : 0)),
             extra: SIMD4(wobble, selectAmount[sprite.id] ?? 1, 0, 0)))
     }
 

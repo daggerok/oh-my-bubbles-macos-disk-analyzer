@@ -176,6 +176,11 @@ enum Shaders {
             color = mix(color, uniforms.accent.rgb, chosen);
             cover = mix(cover, 1.0, chosen);
         }
+        if ((marks & 32) != 0 && in.radius > 14.0) {
+            // a twin somewhere on the disk: a second thin edge a little inside the first
+            float twin = clamp(0.5 + (distance + 6.5) * uniforms.pixels, 0.0, 1.0) - clamp(0.5 + (distance + 5.0) * uniforms.pixels, 0.0, 1.0);
+            color = mix(color, ring.rgb, twin * 0.85);
+        }
         if ((marks & 16) != 0) {
             // keyboard focus: a second ring a little inside the edge, on the edge for tiny bubbles
             float inset = in.radius > 12.0 ? 4.5 : 0.0;

@@ -77,6 +77,7 @@ extension AppState {
     func toggleSuggestions() {
         showsSuggestions.toggle()
         guard showsSuggestions else { return }
+        showsDuplicates = false
         if preselectSafe {
             // only what comes back by itself, and only when the user asked for it in Settings
             for row in suggestions where row.suggestion.tier == .safe && row.blocked == nil && selection.state(of: row.suggestion.path) == .none {

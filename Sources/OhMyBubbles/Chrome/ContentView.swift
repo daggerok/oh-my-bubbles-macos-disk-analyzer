@@ -13,14 +13,14 @@ struct ContentView: View {
             ZStack(alignment: .topLeading) {
                 BubbleCanvas(view: state.canvas)
                 if let hover = state.hover, state.card == .none {
-                    HoverCard(hover: hover, limited: state.limited)
+                    HoverCard(hover: hover, limited: state.limited, duplicates: state.duplicateBytes(of: hover.item))
                         .modifier(NearPointer(point: hover.point))
                         .allowsHitTesting(false)
                         .id(hover.item.id)
                         .transition(.opacity.animation(.easeIn(duration: 0.12).delay(0.15)))
                 }
                 if let pinned = state.pinned, state.card == .none {
-                    HoverCard(hover: pinned, limited: state.limited, state: state)
+                    HoverCard(hover: pinned, limited: state.limited, state: state, duplicates: state.duplicateBytes(of: pinned.item))
                         .modifier(NearPointer(point: pinned.point))
                         .id(pinned.item.id)
                 }
@@ -46,6 +46,14 @@ struct ContentView: View {
                 }
                 if state.showsSuggestions, state.card == .none {
                     SuggestionsPanel(state: state)
+                        .padding(.top, 8)
+                        .padding(.leading, 10)
+                        .padding(.bottom, WindowFit.bottomBar + 10 + (state.selection.isEmpty ? 0 : 44))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
+                if state.showsDuplicates, state.card == .none {
+                    DuplicatesPanel(state: state)
                         .padding(.top, 8)
                         .padding(.leading, 10)
                         .padding(.bottom, WindowFit.bottomBar + 10 + (state.selection.isEmpty ? 0 : 44))
@@ -118,6 +126,7 @@ struct ContentView: View {
                     Image(systemName: "arrow.up.arrow.down")
                 }
                 .help(tr("Who sits in the middle"))
+                if state.showsDuplicateChip || state.showsDuplicates { DuplicateChip(state: state) }
                 Button { state.toggleSuggestions() } label: { Image(systemName: "sparkles") }
                     .help(tr("What could be removed, in plain words (Cmd-Option-S)"))
                 Button { state.toggleSearch() } label: { Image(systemName: "magnifyingglass") }
@@ -137,6 +146,7 @@ struct ContentView: View {
         .animation(.easeOut(duration: 0.2), value: state.showsList)
         .animation(.easeOut(duration: 0.15), value: state.showsSearch)
         .animation(.easeOut(duration: 0.2), value: state.showsSuggestions)
+        .animation(.easeOut(duration: 0.2), value: state.showsDuplicates)
         .dropDestination(for: URL.self) { urls, _ in
             // a folder dropped on the window opens as bubbles in a window of its own
             let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
@@ -276,6 +286,7 @@ struct BottomBar: View {
             if let scanned = state.scannedAt { return tr("Refresh stopped · showing scan from %@", ago(scanned)) }
             return tr("Scan stopped · the picture is partial")
         }
+        if let looking = state.duplicateProgress, looking.total > 0 { return tr("Looking for duplicates: %lld of %lld files", looking.done, looking.total) }
         if state.justFinished { return tr("Up to date") }
         if state.isLive, state.cached != nil { return tr("Up to date · changes on the disk show by themselves") }
         if let scanned = state.scannedAt { return tr("Scanned %@", ago(scanned)) }
