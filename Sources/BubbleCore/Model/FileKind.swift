@@ -15,6 +15,19 @@ public enum FileKind: UInt8, Sendable, CaseIterable {
         return table
     }()
 
+    private static let packages: Set<String> = [
+        "app", "bundle", "framework", "plugin", "kext", "appex", "xpc", "photoslibrary", "musiclibrary", "tvlibrary",
+        "imovielibrary", "fcpbundle", "band", "logicx", "sparsebundle", "xcodeproj", "xcworkspace", "playground",
+        "xcarchive", "dsym", "docset", "rtfd", "component", "mdimporter", "qlgenerator", "saver", "prefpane", "vst",
+        "vst3", "lpdf", "photolibrary", "aplibrary", "migratedphotolibrary", "pvm", "vmwarevm", "utm",
+    ]
+
+    /// A folder with one of these extensions is shown by Finder as a single item
+    public static func isPackage(name: String) -> Bool {
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return false }
+        return packages.contains(name[name.index(after: dot)...].lowercased())
+    }
+
     public init(name: String) {
         guard let dot = name.lastIndex(of: "."), dot != name.startIndex else {
             self = .other

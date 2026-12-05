@@ -16,6 +16,17 @@ struct ContentView: View {
                         .id(hover.item.id)
                         .transition(.opacity.animation(.easeIn(duration: 0.12).delay(0.15)))
                 }
+                if let pinned = state.pinned, state.card == .none {
+                    HoverCard(hover: pinned, limited: state.limited, state: state)
+                        .modifier(NearPointer(point: pinned.point))
+                        .id(pinned.item.id)
+                }
+                if let toast = state.toast {
+                    ToastView(state: state, toast: toast)
+                        .padding(.bottom, 14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .transition(.opacity)
+                }
                 if state.card != .none {
                     // at the bottom, so the disk bubble with used and available stays readable above it
                     AccessCard(state: state)
@@ -48,6 +59,10 @@ struct ContentView: View {
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if let volume = state.volume { CapacityGauge(volume: volume) }
+                if state.options.dryRun {
+                    Text("Dry run").font(.callout.bold()).foregroundStyle(.orange)
+                        .help("Started with --dry-run: removals are only written to the log, nothing is touched")
+                }
                 if state.limited {
                     Button { state.askForAccessAgain() } label: { Image(systemName: "lock.fill") }
                         .help("Limited scan: protected folders are locked. Click to give Full Disk Access")
@@ -63,9 +78,14 @@ struct ContentView: View {
                 .help("Who sits in the middle")
                 Button { state.rescan() } label: { Image(systemName: "arrow.clockwise") }
                     .disabled(state.card != .none)
-                    .help("Scan again (Cmd-R)")
+                    .help(state.location.path.isEmpty ? "Scan the disk again (Cmd-R)" : "Read this folder again (Cmd-R)")
             }
         }
+        .sheet(item: $state.removal) { request in
+            // the same request moves from dialog 1 to dialog 2
+            RemovalSheet(state: state, request: state.removal ?? request)
+        }
+        .animation(.easeOut(duration: 0.15), value: state.toast)
         .task { state.start() }
     }
 }
@@ -183,6 +203,9 @@ struct BottomBar: View {
 
     private var status: String {
         if state.card != .none { return "Waiting for your answer" }
+        if state.scanning, let scope = state.scope {
+            return "Reading \(state.shortPath(PathDisplay.join(state.rootPath, scope))) again... \(state.progressText)"
+        }
         if state.scanning {
             if let scanned = state.scannedAt { return "Showing scan from \(ago(scanned)) · refreshing... \(state.progressText)" }
             return "Scanning... \(state.progressText)"

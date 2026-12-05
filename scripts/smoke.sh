@@ -38,5 +38,23 @@ case "$REPORT" in *'"name":"big"'*'"name":"medium"'*) ;; *) fail "the biggest fo
 case "$REPORT" in *'"total":399'*) ;; *) fail "the total is not 39.9 MB on disk" ;; esac
 SIZE=$(wc -c < "$WORK/frame.png" | tr -d ' ')
 [ "$SIZE" -gt 20000 ] || fail "the picture is blank ($SIZE bytes)"
+
+# the whole removal path on the made-up folder with a made-up Trash folder: remove the biggest item, put it back
+"$BIN" --root "$WORK/fixture" --trash-root "$WORK/trash" --demo remove > "$WORK/removal.json" 2> "$WORK/errors.log" &
+PID=$!
+WAITED=0
+while kill -0 "$PID" 2>/dev/null; do
+  sleep 1
+  WAITED=$((WAITED + 1))
+  if [ "$WAITED" -ge 60 ]; then kill "$PID" 2>/dev/null || true; fail "the removal check did not report in 60 s"; fi
+done
+REPORT="$(cat "$WORK/removal.json")"
+echo "$REPORT"
+case "$REPORT" in *'"removed":"big"'*) ;; *) fail "the biggest item was not the one removed" ;; esac
+case "$REPORT" in *'"afterRemove":{"failures":[],"names":["medium","top.bin","small"]'*'"total":147'*) ;; *) fail "after the removal the level is not medium, top.bin, small" ;; esac
+case "$REPORT" in *'"inTrash":true'*) ;; *) fail "the item is not under its full original path in the Trash folder" ;; esac
+case "$REPORT" in *'"afterUndo":{"failures":[],"names":["big","medium","top.bin","small"]'*'"total":399'*) ;; *) fail "undo did not bring the item back" ;; esac
+[ -f "$WORK/fixture/big/movie.mp4" ] || fail "the file is not back on disk"
+[ ! -e "$WORK/trash$WORK/fixture/big" ] || fail "the Trash folder still holds the item"
 rm -rf "$WORK"
 echo "smoke: ok"

@@ -31,11 +31,30 @@ protected folders then show as locked bubbles
 - Back and forward: the arrows, the side buttons of the mouse, a two-finger swipe, Cmd-[ and Cmd-]. Up: Cmd-Up or
   a click outside the big circle. The path on top is clickable
 - Point at a bubble to see its name, path, size on disk, files inside, and notes
+- Click a file or an app: its card stays, with Show in Finder, Copy Path and Remove. An app or a library is one
+  bubble; "Show Contents" on its card goes inside. A right click on any bubble gives the same actions
 - "N smaller items" is everything too small to draw. Click it to see those
 - The arrows button on top chooses who sits in the middle: biggest, newest, oldest, by name
 - While a scan runs the line at the bottom tells how far it is and which folder is being read. Click the line to
   see what every scanner thread reads. Stop keeps what was read. Folders still being read have a breathing ring
 - The next launch shows the last picture at once and refreshes it behind
+- Cmd-R reads the folder on screen again; at the top level it scans the whole disk (also Cmd-Shift-R anywhere)
+
+## Remove
+
+- Remove is on the card of a clicked file, in the right click menu, and on Cmd-Delete. It always asks twice:
+  "Do you want to remove ...?" -> "Yes, I want to remove" -> "Are you sure?" -> "Yes, I'm sure". Return and Esc
+  cancel in both
+- By default the item moves to the Trash and keeps its full path there: `/Users/you/Downloads/old` lands in
+  `~/.Trash/Users/you/Downloads/old`, so you always see where it was. Nothing else is written into the Trash. If that
+  place in the Trash is taken, the app refuses and says so: empty the Trash or move the old one first
+- Undo (the button in the message, or Cmd-Z) puts the last removal back. The Trash frees no space until you empty it
+- "Delete permanently" in the first dialog removes for good and frees the space at once; no undo
+- Never removed: macOS itself, the standard folders (Applications, Library, your home, Desktop, Documents and the
+  like), anything protected by macOS, files in iCloud that are not on this Mac, the app itself. The card says why
+- Try it safely first: `ohmybubble --dry-run` shows both dialogs and writes what it would do to the log, nothing
+  is touched. The log of every removal is `removals.jsonl` in
+  `~/Library/Application Support/io.github.daggerok.ohmybubble`
 
 ## What the sizes mean
 
@@ -47,11 +66,10 @@ protected folders then show as locked bubbles
 
 ## Status
 
-Release 0.1 "Look": everything above. Nothing can be removed yet
+Release 0.2 "Remove": everything above, one item at a time
 
 | Release | What you get |
 |---|---|
-| 0.2 Remove | remove one item, to the Trash under its full original path, always two confirmations, undo |
 | 1.0 Select | select many items across folders, the selected size always visible, remove them together |
 | 1.1 Fresh | live updates, open any folder, search, Russian |
 | 2.0 Quick Look | preview files like Finder |
@@ -64,7 +82,7 @@ make build    # debug build
 make test     # swift test
 make app      # dist/Oh my Bubble.app, signed with your Apple Development identity when there is one
 make run      # app + install to ~/Applications + launcher ~/.local/bin/ohmybubble + open
-make smoke    # the app scans a made-up folder, draws a frame, reports the level
+make smoke    # the app scans a made-up folder, draws a frame, removes and puts back one item there
 ```
 
 - Swift 6, Swift Package Manager only, no Xcode project and no third-party packages

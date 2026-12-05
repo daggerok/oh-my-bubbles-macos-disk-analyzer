@@ -36,6 +36,12 @@ enum Preferences {
         set { store.set(newValue.rawValue, forKey: "onboarding") }
     }
 
+    /// Remove for good instead of moving to the Trash; the switch of the first removal dialog
+    static var permanent: Bool {
+        get { store.bool(forKey: "permanent") }
+        set { store.set(newValue, forKey: "permanent") }
+    }
+
     static var showsActivity: Bool {
         get { store.bool(forKey: "showsActivity") }
         set { store.set(newValue, forKey: "showsActivity") }
@@ -84,6 +90,14 @@ struct LaunchOptions {
     var path: [String] = []
     /// Milestone 0: animate 10 000 circles and report frame times
     var benchCanvas = false
+    /// The remover logs what it would do and touches nothing
+    var dryRun = false
+    /// A made-up Trash folder instead of the real one (checks of the app on a made-up folder)
+    var trashRoot: String?
+    /// Opens one piece of the removal UI right after the scan, as a dry run: dialog1, dialog2, toast, info.
+    /// `remove` (only with `--root` and `--trash-root`) really removes the biggest item of the made-up folder,
+    /// puts it back and reports both pictures as JSON: the smoke check of the whole removal path
+    var demo: String?
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
         var options = LaunchOptions()
@@ -101,16 +115,22 @@ struct LaunchOptions {
             case "--out": options.output = value()
             case "--path": options.path = (value() ?? "").split(separator: "/").map(String.init)
             case "--bench-canvas": options.benchCanvas = true
+            case "--dry-run": options.dryRun = true
+            case "--trash-root": options.trashRoot = value().map(absolute)
+            case "--demo":
+                options.demo = value()
+                options.dryRun = options.demo != "remove"
             default: break
             }
             index += 1
         }
-        if let root = options.root {
-            // only paths the user passes resolve from the current folder
-            let url = URL(filePath: root).standardizedFileURL
-            let path = url.path(percentEncoded: false)
-            options.root = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
-        }
+        options.root = options.root.map(absolute)
         return options
+    }
+
+    /// Only paths the user passes resolve from the current folder
+    private static func absolute(_ given: String) -> String {
+        let path = URL(filePath: given).standardizedFileURL.path(percentEncoded: false)
+        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 }

@@ -43,6 +43,8 @@ private let MB: Int64 = 1 << 20
         let path = "/Users/me/Downloads/old"
         #expect(policy.verdict(path: path, flags: .restricted).isBlocked)
         #expect(policy.verdict(path: path, flags: .synthetic).isBlocked)
+        #expect(policy.verdict(path: path, flags: .dataless).isBlocked)
+        #expect(policy.verdict(path: path, flags: [.directory, .locked]).isBlocked)
         #expect(policy.verdict(path: path, flags: .aggregate).isBlocked)
         #expect(policy.verdict(path: path, flags: [.directory, .mountPoint]).isBlocked)
         #expect(policy.verdict(path: path, readOnlyVolume: true).isBlocked)

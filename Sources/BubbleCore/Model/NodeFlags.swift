@@ -26,4 +26,6 @@ public struct NodeFlags: OptionSet, Sendable, Hashable {
     public static let synthetic = NodeFlags(rawValue: 1 << 11)
     /// Something below this folder is still being read. Never stored in the tree: set on items copied out of it
     public static let scanning = NodeFlags(rawValue: 1 << 12)
+    /// A folder Finder shows as one thing (an app, a Photos library). Never stored in the tree: set on items by name
+    public static let package = NodeFlags(rawValue: 1 << 13)
 }
