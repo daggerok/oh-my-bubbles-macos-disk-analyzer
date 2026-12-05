@@ -4,6 +4,17 @@ extension FileTree {
     /// The totals of every ancestor follow. The result is a fresh compact tree: no leftovers of the old subtree
     public func replacing(_ target: UInt32, with sub: FileTree?) -> FileTree {
         guard Int(target) < count, target != 0 || sub != nil else { return self }
+        guard let sub else { return rebuilt(target: FileTree.none, sub: nil, dropped: [target]) }
+        return rebuilt(target: target, sub: sub, dropped: [])
+    }
+
+    /// The tree without `nodes` (removed items), totals of their ancestors lowered. The root is never dropped
+    public func removing(_ nodes: Set<UInt32>) -> FileTree {
+        let valid = nodes.filter { $0 != 0 && Int($0) < count }
+        return valid.isEmpty ? self : rebuilt(target: FileTree.none, sub: nil, dropped: valid)
+    }
+
+    private func rebuilt(target: UInt32, sub: FileTree?, dropped: Set<UInt32>) -> FileTree {
         var out = FileTree(rootPath: rootPath, rootName: name(of: 0), volumeUUID: volumeUUID)
         out.scannedAt = scannedAt
         out.reserve(count + (sub?.count ?? 0))
@@ -11,7 +22,8 @@ extension FileTree {
         // (from the sub tree, node there, node in the new tree)
         var queue: [(Bool, UInt32, UInt32)] = [(false, 0, 0)]
         var newTarget = FileTree.none
-        var newTargetParent = FileTree.none
+        // (dropped node, its parent in the new tree)
+        var gone: [(UInt32, UInt32)] = []
         if target == 0 { newTarget = 0 }
         var head = 0
         while head < queue.count {
@@ -28,8 +40,8 @@ extension FileTree {
             guard !range.isEmpty else { continue }
             let start = UInt32(out.count)
             for child in range {
-                if !fromSub, child == target, sub == nil {
-                    newTargetParent = placed
+                if !fromSub, dropped.contains(child) {
+                    gone.append((child, placed))
                     continue
                 }
                 let start = Int(source.nameStart[Int(child)])
@@ -47,16 +59,19 @@ extension FileTree {
                 out.childCount[Int(placed)] = UInt32(out.count) - start
             }
         }
-        let old = Int(target)
         if let sub, newTarget != FileTree.none {
             let index = Int(newTarget)
+            let old = Int(target)
             let delta = (sub.size[0] - size[old], sub.logical[0] - logical[old], Int64(sub.items[0]) - Int64(items[old]))
             out.add(to: newTarget, size: delta.0, logical: delta.1, items: delta.2)
             // the folder itself may have become readable or unreadable
             out.flags[index] &= ~NodeFlags.unreadable.rawValue
             out.flags[index] |= sub.flags[0] & NodeFlags.unreadable.rawValue
-        } else if sub == nil, newTargetParent != FileTree.none {
-            out.add(to: newTargetParent, size: -size[old], logical: -logical[old], items: -Int64(items[old]))
+        }
+        for (node, parent) in gone {
+            let old = Int(node)
+            let files = flags(of: node).contains(.directory) ? Int64(items[old]) : Int64(max(items[old], 1))
+            out.add(to: parent, size: -size[old], logical: -logical[old], items: -files)
         }
         var unreadable: UInt32 = 0
         for flags in out.flags where flags & NodeFlags.unreadable.rawValue != 0 { unreadable += 1 }

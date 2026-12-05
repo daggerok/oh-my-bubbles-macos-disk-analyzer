@@ -31,6 +31,11 @@ public struct LevelItem: Sendable, Equatable, Identifiable {
         isDirectory && flags.isDisjoint(with: [.mountPoint, .dataless, .unreadable, .locked, .synthetic])
     }
 
+    /// An app, a library: one bubble that opens only on purpose ("Show Package Contents")
+    public var isPackage: Bool { flags.contains(.package) }
+    /// A real file or folder with a path (not a total of small files, not a made-up bubble)
+    public var isReal: Bool { flags.isDisjoint(with: [.aggregate, .synthetic]) && id < LevelItem.syntheticBase }
+
     public static let rootID: UInt64 = 1 << 61
     public static let aggregateBit: UInt64 = 1 << 62
     public static let syntheticBase: UInt64 = 1 << 60
@@ -71,8 +76,10 @@ extension FileTree {
         let index = Int(node)
         var itemFlags = flags(of: node)
         if isScanning(node) { itemFlags.insert(.scanning) }
+        let name = name(of: node)
+        if itemFlags.contains(.directory), node != 0, FileKind.isPackage(name: name) { itemFlags.insert(.package) }
         return LevelItem(
-            id: id(of: node), name: name(of: node), size: size[index], logical: logical[index], items: items[index],
+            id: id(of: node), name: name, size: size[index], logical: logical[index], items: items[index],
             mtime: mtime[index], flags: itemFlags, node: node)
     }
 

@@ -32,3 +32,19 @@ Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `B
 - Whatever is used twice becomes one function or one view; rules live in `BubbleCore` with a test
 - Scripts and the Makefile find the repo from their own path
 - Tests never leave `.build/test-fixtures`; nothing in release 0.1 can remove or change a file
+
+## Removal (release 0.2)
+
+- `ProtectionPolicy` (BubbleCore, pure) answers for a path and its scan flags: allowed, warning or blocked. The UI
+  asks it to grey out Remove, the remover asks it again before touching anything
+- `TrashPath` (pure) gives the place in the Trash: the Trash folder plus the full original path, nothing else
+- `Remover` (BubbleScan) renames with `RENAME_EXCL`, so nothing in the Trash is ever overwritten; it refuses a path
+  whose file id differs from the scan, a taken place in the Trash, a parent that is not writable. `--dry-run` only logs
+- `RemovalLog` is `removals.jsonl` in the app's Application Support folder; undo reads the last batch from it and
+  takes away only the Trash folders that removal created
+- After a removal the nodes leave the tree at once (`FileTree.removing`), then the parent folder is read again by a
+  second `ScanEngine` rooted there and grafted in (`FileTree.replacing`). Cmd-R in a folder is the same graft
+- A graft counts clones and hard links only inside the folder it read, so a clone whose owner lives elsewhere may be
+  counted a second time until the next whole-disk scan
+- `make smoke` drives the real path in the app on a made-up folder with `--root`, `--trash-root` and `--demo remove`;
+  with `--root` the remover refuses everything outside that folder

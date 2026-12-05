@@ -8,7 +8,8 @@ import SwiftUI
 @MainActor
 final class BubbleCanvasView: NSView, MTKViewDelegate {
     struct Actions {
-        var click: (Int?) -> Void = { _ in }
+        var click: (Int?, CGPoint) -> Void = { _, _ in }
+        var menu: (Int?, NSEvent) -> Void = { _, _ in }
         var clickOutside: () -> Void = {}
         var hover: (Int?, CGPoint) -> Void = { _, _ in }
         var back: () -> Void = {}
@@ -35,6 +36,10 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     private var animationLength: CFTimeInterval = 0
     private var lastFrame: CFTimeInterval = 0
     private var hovered: UInt64?
+    /// The bubble whose card is open: it keeps the hover look while the card is there
+    var marked: UInt64? {
+        didSet { if marked != oldValue { metalView.needsDisplay = true } }
+    }
     private var instances: [BubbleRenderer.Instance] = []
     private var hasPulse = false
     private let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -254,7 +259,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
                 center: SIMD2(state.x, state.y), radius: state.r, alpha: state.alpha, color: sprite.fill, ring: sprite.ring,
                 params: SIMD4(
                     sprite.style.rawValue, sprite.gauge, sprite.ringWidth,
-                    (sprite.id == hovered ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0))))
+                    (sprite.id == hovered || sprite.id == marked ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0))))
         }
         CATransaction.commit()
         guard let renderer, let descriptor = view.currentRenderPassDescriptor else { return }
@@ -323,11 +328,20 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if let sprite = target(at: point) {
-            actions.click(sprite.item)
+            actions.click(sprite.item, point)
             return
         }
         let dx = point.x - origin.x, dy = point.y - origin.y
-        if dx * dx + dy * dy > levelRadius * levelRadius { actions.clickOutside() }
+        if dx * dx + dy * dy > levelRadius * levelRadius { actions.clickOutside() } else { actions.click(nil, point) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        actions.menu(target(at: point)?.item, event)
     }
 
     override func otherMouseUp(with event: NSEvent) {

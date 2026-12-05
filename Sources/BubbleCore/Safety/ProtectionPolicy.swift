@@ -58,6 +58,8 @@ public struct ProtectionPolicy: Sendable {
         if !flags.isDisjoint(with: [.synthetic, .aggregate]) { return .blocked("Not a single file or folder") }
         if flags.contains(.mountPoint) { return .blocked("Another volume is mounted here") }
         if flags.contains(.restricted) { return .blocked("Protected by macOS") }
+        if flags.contains(.dataless) { return .blocked("In iCloud: removing it here would remove it from iCloud too") }
+        if flags.contains(.locked) { return .blocked("Not scanned yet: give Full Disk Access first") }
         if readOnlyVolume { return .blocked("The volume is read only") }
         if path == "/" { return .blocked("The disk itself") }
         for system in ["/System", "/bin", "/sbin"] where Self.isAt(path, system) { return .blocked("Part of macOS") }

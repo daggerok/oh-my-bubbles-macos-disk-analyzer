@@ -5,6 +5,8 @@ import SwiftUI
 struct HoverCard: View {
     let hover: AppState.Hover
     let limited: Bool
+    /// Set for the card of a clicked bubble: it gets the actions
+    var state: AppState?
 
     var body: some View {
         let item = hover.item
@@ -26,12 +28,36 @@ struct HoverCard: View {
             ForEach(notes, id: \.self) { note in
                 Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
             }
+            if let state, item.isReal { actions(state, item) }
         }
         .padding(12)
         .frame(width: 300, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
+    }
+
+    private func actions(_ state: AppState, _ item: LevelItem) -> some View {
+        let verdict = state.protection(of: item)
+        return VStack(alignment: .leading, spacing: 6) {
+            if let reason = verdict.reason {
+                Label(verdict.isBlocked ? "Cannot be removed: \(reason)" : reason, systemImage: verdict.isBlocked ? "lock" : "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(verdict.isBlocked ? Color.secondary : Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 6) {
+                if item.canOpen {
+                    Button(item.isPackage ? "Show Contents" : "Open") { state.open(item) }
+                }
+                Button("Show in Finder") { state.showInFinder(item) }
+                Button("Copy Path") { state.copyPath(item) }
+            }
+            Button("Remove...", role: .destructive) { state.requestRemoval(of: [item]) }
+                .disabled(verdict.isBlocked)
+        }
+        .controlSize(.small)
+        .padding(.top, 4)
     }
 
     private var title: String {
@@ -60,7 +86,8 @@ struct HoverCard: View {
         if flags.contains(.locked) { notes.append("Not opened in limited mode. Give Full Disk Access to see inside") }
         if flags.contains(.mountPoint) { notes.append("Another volume is mounted here, it is not part of this disk") }
         if flags.contains(.dataless) { notes.append("In iCloud, not on this Mac") }
-        if flags.contains(.restricted), !flags.contains(.synthetic) { notes.append("Protected by macOS") }
+        if flags.contains(.restricted), !flags.contains(.synthetic), state == nil { notes.append("Protected by macOS") }
+        if flags.contains(.package) { notes.append(state == nil ? "A package: Finder shows it as one item. Click for its actions" : "A package: Finder shows it as one item") }
         return notes
     }
 }

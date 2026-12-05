@@ -67,7 +67,8 @@ enum LevelBuilder {
 
         level.previews = zip(level.items, level.circles).map { item, circle in
             // a preview is drawn only where there is room for it
-            guard item.canOpen, item.node != FileTree.none, circle.r * radius >= 14 else { return [] }
+            // a package is one thing: no look inside until it is opened on purpose
+            guard item.canOpen, !item.isPackage, item.node != FileTree.none, circle.r * radius >= 14 else { return [] }
             return preview(tree: tree, node: item.node, minRadius: 1.6 / (circle.r * radius))
         }
         if let merged = layout.aggregate {

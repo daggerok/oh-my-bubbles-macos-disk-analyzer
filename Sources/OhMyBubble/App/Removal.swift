@@ -1,0 +1,258 @@
+import AppKit
+import BubbleCore
+import BubbleScan
+
+/// A removal on its way through the two dialogs
+struct RemovalRequest: Identifiable {
+    let id = UUID()
+    /// What will be removed, biggest first
+    var items: [RemovalItem]
+    /// Asked for but never removed, with the reason
+    var blocked: [(path: String, reason: String)] = []
+    var warnings: [String] = []
+    /// 1 "Do you want to remove", 2 "Are you sure?"
+    var step = 1
+    /// Found right before dialog 2: path -> why this one stays
+    var refusals: [String: String] = [:]
+
+    var going: [RemovalItem] { items.filter { refusals[$0.path] == nil } }
+    var size: Int64 { going.reduce(0) { $0 + $1.size } }
+}
+
+/// The message after a removal or an undo: one fact per line
+struct Toast: Equatable {
+    var lines: [String]
+    var failures: [String] = []
+    var offersUndo = false
+}
+
+extension AppState {
+    func protection(of item: LevelItem) -> Protection {
+        guard let path = friendlyPath(of: item) else { return .blocked("Not a single file or folder") }
+        return remover.policy.verdict(path: path, flags: item.flags)
+    }
+
+    private func removalItem(_ item: LevelItem) -> RemovalItem? {
+        guard let path = friendlyPath(of: item) else { return nil }
+        return RemovalItem(path: path, fileID: item.id, size: item.size, flags: item.flags)
+    }
+
+    /// Cmd-Delete and the Remove buttons: the clicked bubble, else the one under the pointer
+    func removeCurrent() {
+        if let item = pinned?.item ?? hover?.item { requestRemoval(of: [item]) }
+    }
+
+    func requestRemoval(of levelItems: [LevelItem]) {
+        requestRemoval(levelItems.compactMap(removalItem))
+    }
+
+    /// Opens dialog 1. Blocked items are listed there and never reach the remover
+    func requestRemoval(_ candidates: [RemovalItem]) {
+        guard removal == nil, !candidates.isEmpty else { return }
+        unpin()
+        var request = RemovalRequest(items: [])
+        for item in candidates.sorted(by: { $0.size > $1.size }) {
+            switch remover.policy.verdict(path: item.path, flags: item.flags) {
+            case .blocked(let reason): request.blocked.append((item.path, reason))
+            case .warning(let text):
+                if !request.warnings.contains(text) { request.warnings.append(text) }
+                request.items.append(item)
+            case .allowed: request.items.append(item)
+            }
+        }
+        if request.items.contains(where: { !$0.flags.isDisjoint(with: [.clone, .hardLink]) }) {
+            request.warnings.append("Some items share space with files you keep, removing them frees less")
+        }
+        removal = request
+    }
+
+    func cancelRemoval() { removal = nil }
+
+    /// "Yes, I want to remove": every path is checked on disk, then dialog 2 says what will really happen
+    func confirmFirst() {
+        guard var request = removal, request.step == 1 else { return }
+        let mode: RemovalMode = permanent ? .permanent : .trash
+        for item in request.items {
+            if let reason = remover.refusal(for: item, mode: mode) { request.refusals[item.path] = reason }
+        }
+        request.step = 2
+        removal = request
+    }
+
+    /// "Yes, I'm sure"
+    func confirmSecond() {
+        guard let request = removal, request.step == 2 else { return }
+        removal = nil
+        let items = request.going
+        guard !items.isEmpty else { return }
+        let mode: RemovalMode = permanent ? .permanent : .trash
+        let remover = remover
+        let root = rootPath
+        let freeBefore = Self.freeBytes(at: root)
+        Task {
+            let outcomes = await Task.detached { remover.remove(items, mode: mode) }.value
+            let done = outcomes.filter { $0.error == nil }
+            let size = done.reduce(0) { $0 + $1.size }
+            var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { "\(name(outcome.path)): \($0)" } })
+            let count = done.count == 1 ? "\"\(name(done[0].path))\"" : "\(done.count) items"
+            if done.isEmpty {
+                toast.lines = ["Nothing was removed"]
+            } else if remover.dryRun {
+                toast.lines = [
+                    "Dry run: \(count) would be \(mode == .trash ? "moved to the Trash" : "deleted permanently") (\(ByteFormat.string(size))), nothing was touched",
+                    "Written to removals.jsonl in \(shortPath(remover.log.folder))",
+                ]
+            } else if mode == .trash {
+                toast.lines = ["Moved \(count) to the Trash · \(ByteFormat.string(size)) will be freed when you empty it"]
+                if let place = done[0].trash, done.count == 1 { toast.lines.append("Now at \(shortPath(place))") }
+                toast.offersUndo = true
+            } else {
+                let measured = Self.freeBytes(at: root) - freeBefore
+                toast.lines = ["Deleted \(count) · \(measured > 0 ? ByteFormat.string(measured) : "about " + ByteFormat.string(size)) freed"]
+            }
+            show(toast)
+            guard !remover.dryRun, !done.isEmpty else { return }
+            canUndo = remover.canUndo
+            await forget(done.map(\.path))
+        }
+    }
+
+    /// Cmd-Z: the last removal to the Trash goes back where it was
+    func undo() {
+        guard canUndo, removal == nil else { return }
+        let remover = remover
+        Task {
+            let outcomes = await Task.detached { remover.undoLast() }.value
+            let done = outcomes.filter { $0.error == nil }
+            var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { "\(name(outcome.path)): \($0)" } })
+            toast.lines = [done.isEmpty ? "Nothing was put back" : done.count == 1 ? "Put back \"\(name(done[0].path))\"" : "Put back \(done.count) items"]
+            show(toast)
+            canUndo = remover.canUndo
+            rescanFolders(done.compactMap { treePath(of: ProtectionPolicy.parent(of: $0.path)) })
+        }
+    }
+
+    func show(_ toast: Toast) {
+        self.toast = toast
+        toastRun += 1
+        let run = toastRun
+        guard toast.failures.isEmpty else { return }
+        Task {
+            // failures stay until closed, good news leaves by itself
+            try? await Task.sleep(for: .seconds(toast.offersUndo ? 12 : 7))
+            if run == toastRun { self.toast = nil }
+        }
+    }
+
+    /// The removed items leave the picture at once, then their parent folders are read again
+    private func forget(_ paths: [String]) async {
+        let components = paths.compactMap(treePath)
+        if let base = cached {
+            let tree = await Task.detached { () -> FileTree in
+                var nodes: Set<UInt32> = []
+                for path in components {
+                    let found = base.resolve(path)
+                    if found.matched == path.count { nodes.insert(found.node) }
+                }
+                return base.removing(nodes)
+            }.value
+            show(tree)
+        }
+        rescanFolders(components.map { Array($0.dropLast()) })
+    }
+
+    private func name(_ path: String) -> String { path.split(separator: "/").last.map(String.init) ?? path }
+
+    static func freeBytes(at path: String) -> Int64 {
+        var info = statfs()
+        guard statfs(path, &info) == 0 else { return 0 }
+        return Int64(info.f_bfree) * Int64(info.f_bsize)
+    }
+
+    // MARK: actions on one bubble
+
+    func showInFinder(_ item: LevelItem) {
+        guard let path = friendlyPath(of: item) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
+    }
+
+    func copyPath(_ item: LevelItem) {
+        guard let path = friendlyPath(of: item) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(path, forType: .string)
+    }
+
+    /// Right click on a bubble
+    func showMenu(_ index: Int?, event: NSEvent) {
+        guard let index, index < level.items.count, case .folder = history.current else { return }
+        let item = level.items[index]
+        guard item.isReal else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func add(_ title: String, enabled: Bool = true, _ run: @escaping @MainActor () -> Void) {
+            let action = MenuAction(run)
+            let entry = NSMenuItem(title: title, action: #selector(MenuAction.fire), keyEquivalent: "")
+            entry.target = action
+            entry.representedObject = action
+            entry.isEnabled = enabled
+            menu.addItem(entry)
+        }
+        if item.canOpen { add(item.isPackage ? "Show Package Contents" : "Open") { [weak self] in self?.open(item) } }
+        add("Show in Finder") { [weak self] in self?.showInFinder(item) }
+        add("Copy Path") { [weak self] in self?.copyPath(item) }
+        menu.addItem(.separator())
+        let verdict = protection(of: item)
+        add("Remove...", enabled: !verdict.isBlocked) { [weak self] in self?.requestRemoval(of: [item]) }
+        if case .blocked(let reason) = verdict { add(reason, enabled: false) {} }
+        NSMenu.popUpContextMenu(menu, with: event, for: canvas)
+    }
+
+    /// `--demo <what>` with `--root`: opens one piece of the removal UI for the biggest bubble, as a dry run
+    func runDemo() {
+        onSmokeReady = nil
+        go(to: .folder(path: options.path, skip: 0))
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard let item = level.items.first(where: \.isReal) else { return }
+            switch options.demo {
+            case "info": pin(item, at: CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY))
+            case "dialog1": requestRemoval(of: level.items.filter(\.isReal))
+            case "dialog2":
+                requestRemoval(of: level.items.filter(\.isReal))
+                confirmFirst()
+            case "toast":
+                requestRemoval(of: [item])
+                confirmFirst()
+                confirmSecond()
+            case "remove":
+                guard options.trashRoot != nil, !remover.dryRun else { exit(2) }
+                @MainActor func picture() -> [String: Any] {
+                    ["names": level.items.map(\.name), "total": level.folder.size, "toast": toast?.lines.first ?? "", "failures": toast?.failures ?? []]
+                }
+                var report: [String: Any] = ["removed": item.name, "before": picture()]
+                requestRemoval(of: [item])
+                confirmFirst()
+                confirmSecond()
+                try? await Task.sleep(for: .seconds(2))
+                report["afterRemove"] = picture()
+                report["inTrash"] = friendlyPath(of: item).flatMap { remover.trashTarget(for: $0) }.map { FileManager.default.fileExists(atPath: $0) } ?? false
+                undo()
+                try? await Task.sleep(for: .seconds(2))
+                report["afterUndo"] = picture()
+                let data = (try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])) ?? Data()
+                print(String(decoding: data, as: UTF8.self))
+                fflush(stdout)
+                exit(0)
+            default: break
+            }
+        }
+    }
+}
+
+/// A closure as the target of a menu item
+@MainActor
+final class MenuAction: NSObject {
+    private let run: @MainActor () -> Void
+    init(_ run: @escaping @MainActor () -> Void) { self.run = run }
+    @objc func fire() { run() }
+}

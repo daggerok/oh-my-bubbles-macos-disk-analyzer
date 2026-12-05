@@ -29,11 +29,24 @@ struct OhMyBubbleApp: App {
                 Picker("Sort", selection: Bindable(state).sort) {
                     ForEach(SortMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Button("Rescan") { state.rescan() }
+                Button(state.location.path.isEmpty ? "Scan the Disk Again" : "Read This Folder Again") { state.rescan() }
                     .keyboardShortcut("r", modifiers: .command)
+                Button("Scan the Whole Disk Again") { state.rescanAll() }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
                 Divider()
             }
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo Remove") { state.undo() }
+                    .keyboardShortcut("z", modifiers: .command)
+                    .disabled(!state.canUndo)
+            }
+            CommandGroup(after: .pasteboard) {
+                Divider()
+                Button("Remove...") { state.removeCurrent() }
+                    .keyboardShortcut(.delete, modifiers: .command)
+                    .disabled(state.pinned == nil && state.hover == nil)
+            }
         }
         Settings {
             SettingsView(state: state)
