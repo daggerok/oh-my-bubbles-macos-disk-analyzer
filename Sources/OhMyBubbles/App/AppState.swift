@@ -175,6 +175,8 @@ final class AppState {
     init(options: LaunchOptions) {
         self.options = options
         Preferences.keepsNothing = options.demo != nil || options.smoke || options.benchCanvas
+        // the real app, first launch under the new bundle id: its cache, removal log and settings move over
+        if Bundle.main.bundleIdentifier == AppIdentity.bundleID, !Preferences.keepsNothing, options.root == nil { IdentityMigrator.run() }
         history = History(.disk)
         sort = Preferences.sort
         theme = Preferences.theme

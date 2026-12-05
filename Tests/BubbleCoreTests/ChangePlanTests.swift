@@ -18,7 +18,7 @@ struct ChangePlanTests {
 
     @Test("noise is left out")
     func noise() {
-        let id = "io.github.daggerok.ohmybubble"
+        let id = "io.github.daggerok.ohmybubbles"
         #expect(ChangePlan.isNoise(["private", "var", "folders", "ab", "T"], bundleID: id))
         #expect(ChangePlan.isNoise(["Users", "me", "Library", "Caches", id], bundleID: id))
         #expect(ChangePlan.isNoise([".fseventsd"], bundleID: id))

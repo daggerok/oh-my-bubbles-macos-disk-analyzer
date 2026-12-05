@@ -12,6 +12,8 @@ rm -rf "$HOME/Applications/Oh my Bubbles.app"
 cp -R "$APP" "$HOME/Applications/"
 ln -sf "$(pwd)/scripts/ohmybubbles" "$BIN_DIR/ohmybubbles"
 echo "installed ~/Applications/Oh my Bubbles.app and $BIN_DIR/ohmybubbles"
+# the bundle id the app had on its first day: its Full Disk Access entry is dead, System Settings should not list it
+tccutil reset SystemPolicyAllFiles "io.github.daggerok.ohmybubble" >/dev/null 2>&1 || true
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *) echo "add $BIN_DIR to PATH to type ohmybubbles from anywhere: echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> ~/.zshrc" ;;

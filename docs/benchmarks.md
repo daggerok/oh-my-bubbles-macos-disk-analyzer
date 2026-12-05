@@ -72,7 +72,7 @@ What it means
 
 ## 2. Canvas
 
-`OhMyBubble --bench-canvas`: 10 000 circles and 300 text labels, ten camera zooms of 0.32 s, on the built-in
+`OhMyBubbles --bench-canvas`: 10 000 circles and 300 text labels, ten camera zooms of 0.32 s, on the built-in
 120 Hz screen
 
 | What | Result |

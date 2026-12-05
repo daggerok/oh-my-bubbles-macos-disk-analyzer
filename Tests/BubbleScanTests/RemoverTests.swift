@@ -237,4 +237,26 @@ import Testing
         #expect(all.kept == 0)
         #expect(FreedSpaceMeter.measure([fixture.path + "/copies"], cancelled: { true }) == nil)
     }
+
+    @Test func theOldFoldersMoveToTheNewBundleID() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        // a clean move
+        try fixture.write("Caches/old/scan.bin", bytes: 10)
+        IdentityMigrator.apply(.move(from: fixture.path + "/Caches/old", to: fixture.path + "/Caches/new"))
+        #expect(FileManager.default.fileExists(atPath: fixture.path + "/Caches/new/scan.bin"))
+        #expect(!FileManager.default.fileExists(atPath: fixture.path + "/Caches/old"))
+        // a move that was cut short: the new file wins, what the new folder lacks moves over, the old folder goes
+        try fixture.write("Support/old/removals.jsonl", bytes: 10)
+        try fixture.write("Support/old/extra.txt", bytes: 5)
+        try fixture.write("Support/new/removals.jsonl", bytes: 20)
+        IdentityMigrator.apply(.merge(from: fixture.path + "/Support/old", to: fixture.path + "/Support/new"))
+        let kept = try FileManager.default.attributesOfItem(atPath: fixture.path + "/Support/new/removals.jsonl")[.size] as? Int
+        #expect(kept == 20)
+        #expect(FileManager.default.fileExists(atPath: fixture.path + "/Support/new/extra.txt"))
+        #expect(!FileManager.default.fileExists(atPath: fixture.path + "/Support/old"))
+        // a second run changes nothing
+        IdentityMigrator.apply(.move(from: fixture.path + "/Caches/old", to: fixture.path + "/Caches/new"))
+        #expect(FileManager.default.fileExists(atPath: fixture.path + "/Caches/new/scan.bin"))
+    }
 }
