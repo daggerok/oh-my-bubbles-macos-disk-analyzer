@@ -1,7 +1,7 @@
 # Works from any folder: make -C <repo> run
 ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
-.PHONY: build test app install run uninstall clean
+.PHONY: build test app install run smoke uninstall clean
 
 build:
 	cd "$(ROOT)" && swift build
@@ -17,6 +17,9 @@ install: app
 
 run: install
 	"$(ROOT)/scripts/ohmybubble"
+
+smoke:
+	"$(ROOT)/scripts/smoke.sh"
 
 uninstall:
 	rm -rf "$(HOME)/Applications/Oh my Bubble.app"

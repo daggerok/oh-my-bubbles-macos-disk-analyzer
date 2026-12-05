@@ -20,6 +20,21 @@ public enum PathDisplay {
         return path
     }
 
+    /// "~/Library/Caches" instead of "/Users/me/Library/Caches"
+    public static func tilde(_ path: String, home: String) -> String {
+        guard !home.isEmpty, home != "/" else { return path }
+        if path == home { return "~" }
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
+    /// Shortens a path to about `limit` characters by cutting out the middle
+    public static func middle(_ path: String, limit: Int) -> String {
+        guard path.count > limit, limit > 8 else { return path }
+        let head = (limit - 3) / 2
+        let tail = limit - 3 - head
+        return path.prefix(head) + "..." + path.suffix(tail)
+    }
+
     public static func join(_ root: String, _ components: [String]) -> String {
         components.isEmpty ? root : (root == "/" ? "" : root) + "/" + components.joined(separator: "/")
     }

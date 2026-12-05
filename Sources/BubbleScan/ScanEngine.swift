@@ -25,8 +25,21 @@ public final class ScanEngine: @unchecked Sendable {
     public struct Progress: Sendable, Equatable {
         public var entries = 0
         public var directories = 0
+        /// Bytes on disk counted so far
+        public var bytes: Int64 = 0
+        public var unreadable = 0
+        public var sawSharedSpace = false
         public var finished = false
         public var cancelled = false
+        public var files: Int { max(entries - directories, 0) }
+    }
+
+    /// What the threads are doing right now, for the "what is happening" panel
+    public struct Activity: Sendable, Equatable {
+        /// One entry per thread: the folder it is reading, "" when it waits
+        public var reading: [String] = []
+        /// Folders found but not read yet
+        public var waiting = 0
     }
 
     public let options: Options
@@ -37,6 +50,7 @@ public final class ScanEngine: @unchecked Sendable {
     private var stopped = false
     private var running = 0
     private var onFinish: (@Sendable (Bool) -> Void)?
+    private var reading: [String] = []
 
     public init(options: Options) {
         self.options = options
@@ -59,9 +73,10 @@ public final class ScanEngine: @unchecked Sendable {
         onFinish = finished
         pending = [(0, options.root)]
         running = max(options.threads, 1)
+        reading = [String](repeating: "", count: running)
         condition.unlock()
         for index in 0..<max(options.threads, 1) {
-            let thread = Thread { [self] in work() }
+            let thread = Thread { [self] in work(index) }
             thread.name = "scan-\(index)"
             thread.qualityOfService = .userInitiated
             thread.stackSize = 1 << 20
@@ -82,22 +97,35 @@ public final class ScanEngine: @unchecked Sendable {
     }
 
     public var progress: Progress {
-        let counts = builder.withLock { ($0.entriesSeen, $0.directoriesSeen, $0.tree.scannedAt) }
+        var progress = builder.withLock {
+            Progress(
+                entries: $0.entriesSeen, directories: $0.directoriesSeen, bytes: $0.tree.size[0],
+                unreadable: Int($0.tree.unreadableCount), sawSharedSpace: $0.sawSharedSpace, finished: $0.tree.scannedAt != 0)
+        }
+        condition.lock()
+        progress.cancelled = stopped
+        condition.unlock()
+        return progress
+    }
+
+    public var activity: Activity {
         condition.lock()
         defer { condition.unlock() }
-        return Progress(entries: counts.0, directories: counts.1, finished: counts.2 != 0, cancelled: stopped)
+        return Activity(reading: reading, waiting: pending.count)
     }
 
     /// A copy of the finished tree (for the cache)
     public func snapshot() -> FileTree { builder.withLock { $0.tree } }
 
-    private func next() -> (node: UInt32, path: String)? {
+    private func next(_ thread: Int) -> (node: UInt32, path: String)? {
         condition.lock()
         defer { condition.unlock() }
+        reading[thread] = ""
         while true {
             if stopped { return nil }
             if let task = pending.popLast() {
                 active += 1
+                reading[thread] = task.path
                 return task
             }
             if active == 0 {
@@ -108,11 +136,11 @@ public final class ScanEngine: @unchecked Sendable {
         }
     }
 
-    private func work() {
+    private func work(_ thread: Int) {
         let reader = BulkDirectoryReader(detail: options.detail)
         var batch = DirectoryBatch()
         var found: [(node: UInt32, path: String)] = []
-        while let task = next() {
+        while let task = next(thread) {
             batch.removeAll()
             found.removeAll(keepingCapacity: true)
             let error = reader.read(path: task.path, into: &batch)
@@ -129,7 +157,7 @@ public final class ScanEngine: @unchecked Sendable {
                 let name = String(decoding: batch.names[start..<start + Int(descent.nameLength)], as: UTF8.self)
                 let path = prefix + name
                 if !options.skip.isEmpty, options.skip.contains(path) {
-                    builder.withLock { $0.mark(.locked, at: descent.node) }
+                    builder.withLock { $0.skip(directory: descent.node, flag: .locked) }
                 } else {
                     found.append((descent.node, path))
                 }
@@ -153,4 +181,12 @@ public final class ScanEngine: @unchecked Sendable {
             callback?(!cancelled)
         }
     }
+}
+
+extension ScanEngine.Progress {
+    public static var none: Self { Self(entries: 0) }
+}
+
+extension ScanEngine.Activity {
+    public static var none: Self { Self(reading: [], waiting: 0) }
 }

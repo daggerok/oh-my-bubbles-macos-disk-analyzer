@@ -24,4 +24,6 @@ public struct NodeFlags: OptionSet, Sendable, Hashable {
     public static let restricted = NodeFlags(rawValue: 1 << 10)
     /// Made up by the app (system volume, hidden space), not a file
     public static let synthetic = NodeFlags(rawValue: 1 << 11)
+    /// Something below this folder is still being read. Never stored in the tree: set on items copied out of it
+    public static let scanning = NodeFlags(rawValue: 1 << 12)
 }

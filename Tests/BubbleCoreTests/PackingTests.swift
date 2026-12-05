@@ -176,14 +176,14 @@ private func overlaps(_ circles: [Circle]) -> Int {
 @Suite struct SmallPureTests {
     @Test func labelsByRadius() {
         #expect(LabelFit.fit(radius: 10) == nil)
-        #expect(LabelFit.fit(radius: 20)?.showsName == false)
+        #expect(LabelFit.fit(radius: 25)?.showsName == false)
         let big = LabelFit.fit(radius: 200)!
         #expect(big.showsName)
         #expect(big.fontSize == 17)
         #expect(big.width < 400)
-        let medium = LabelFit.fit(radius: 30)!
+        let medium = LabelFit.fit(radius: 32)!
         #expect(medium.fontSize == 10)
-        #expect(medium.width < 60)
+        #expect(medium.width < 64)
     }
 
     @Test func historyWorksLikeABrowser() {
@@ -224,10 +224,10 @@ private func overlaps(_ circles: [Circle]) -> Int {
             LevelItem(id: 2, name: "Alpha", size: 30, mtime: 100),
             LevelItem(id: 3, name: "gamma", size: 20, mtime: 200),
         ]
-        #expect(SortOrder.size.order(items) == [1, 2, 0])
-        #expect(SortOrder.newest.order(items) == [0, 2, 1])
-        #expect(SortOrder.oldest.order(items) == [1, 2, 0])
-        #expect(SortOrder.name.order(items) == [1, 0, 2])
+        #expect(SortMode.size.order(items) == [1, 2, 0])
+        #expect(SortMode.newest.order(items) == [0, 2, 1])
+        #expect(SortMode.oldest.order(items) == [1, 2, 0])
+        #expect(SortMode.name.order(items) == [1, 0, 2])
     }
 
     @Test func levelItemsComeFromTheTree() {

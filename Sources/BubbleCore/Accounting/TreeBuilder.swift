@@ -21,6 +21,8 @@ public struct TreeBuilder: Sendable {
         self.tree = tree
         self.smallFileThreshold = smallFileThreshold
         self.device = device
+        // the root itself waits to be read
+        self.tree.addPending(1, at: 0)
     }
 
     /// A directory to read next: its node and the range of its name in the batch it came from
@@ -35,12 +37,22 @@ public struct TreeBuilder: Sendable {
         tree.insert(.unreadable, at: directory)
         tree.unreadableCount += 1
         directoriesSeen += 1
+        tree.addPending(-1, at: directory)
     }
 
-    public mutating func mark(_ flag: NodeFlags, at node: UInt32) { tree.insert(flag, at: node) }
+    /// A folder `commit` returned for reading that will not be read after all (limited mode)
+    public mutating func skip(directory: UInt32, flag: NodeFlags) {
+        tree.insert(flag, at: directory)
+        tree.addPending(-1, at: directory)
+    }
+
+    /// True when at least one clone group or hard link was counted once: totals of single folders are then
+    /// "about", because the shared bytes sit at one owner
+    public private(set) var sawSharedSpace = false
 
     public mutating func finish(at seconds: Int64) {
         tree.scannedAt = seconds
+        tree.pending = []
         links = [:]
         clones = [:]
     }
@@ -74,6 +86,7 @@ public struct TreeBuilder: Sendable {
                 tree.fileID[Int(node)] = entry.fileID
                 tree.mtime[Int(node)] = entry.mtime
                 if !otherVolume, !entry.isDataless {
+                    tree.addPending(1, at: node)
                     descents.append(Descent(node: node, nameStart: entry.nameStart, nameLength: entry.nameLength))
                 }
                 continue
@@ -118,6 +131,7 @@ public struct TreeBuilder: Sendable {
         var batchSize: Int64 = 0
         for child in start..<UInt32(tree.count) { batchSize += tree.size[Int(child)] }
         tree.add(to: directory, size: batchSize, logical: totalLogical, items: totalItems)
+        tree.addPending(-1, at: directory)
         return descents
     }
 
@@ -128,6 +142,7 @@ public struct TreeBuilder: Sendable {
         guard entry.kind == .file else { return entry.allocated }
         if entry.linkCount > 1 {
             flags.insert(.hardLink)
+            sawSharedSpace = true
             if let owner = links[entry.fileID] {
                 guard entry.linkID < owner.linkID else { return 0 }
                 move(-owner.bytes, at: owner.node, batchStart: batchStart)
@@ -140,6 +155,7 @@ public struct TreeBuilder: Sendable {
         // a clone group exists only where the file system counts more than one full clone of the data
         guard entry.cloneRefCount > 1 else { return entry.allocated }
         flags.insert(.clone)
+        sawSharedSpace = true
         // full clones share every block; the exact private size is known only when the scan asked for it
         let own = entry.privateSize >= 0 ? min(entry.privateSize, entry.allocated) : 0
         let shared = entry.allocated - own

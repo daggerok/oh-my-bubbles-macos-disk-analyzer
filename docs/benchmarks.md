@@ -47,3 +47,46 @@ Cache of that scan (1.2 million nodes)
 |---|---|---|
 | Save, LZFSE | 2.98 s, in the background | 15.5 MB |
 | Load and decode | 0.07 s | - |
+
+Whole Data volume inside the app with Full Disk Access (nothing skipped): 9 470 172 entries in 1 379 472 folders,
+572 GB on disk
+
+| What | Result |
+|---|---|
+| Full scan, 8 threads | 50.9 s, 186 000 entries per second |
+| The same scan while macOS napped the app (window in the background, before the fix) | 122 s |
+| The same folder in the app and in BubbleBench (1.97 million entries) | 12.4 s against 12.1 s: the window costs nothing |
+| Cache of that scan | 2 531 683 nodes, 30 MB on disk |
+| Relaunch: cache read, decoded and on screen | 0.14 s |
+| Memory after the scan | 504 MB resident |
+
+What it means
+- The whole disk of this Mac is 9.5 million entries, twice the plan's example, and takes 51 s: the same speed
+  per entry as the 5 million of the first table
+- An app whose window is covered gets napped by macOS: the same scan took 122 s that way. The app now holds a
+  "user initiated" activity while a scan runs, which switches the nap off
+- A relaunch never waits for any of it: the last picture is on screen in 0.14 s and the fresh scan runs behind
+  it, with the status line telling how far it is
+- Memory follows the node count (2.5 million nodes here), about 200 bytes per node all in. Above the plan's 300 MB
+  budget on this disk; the budget was set for 5 million entries
+
+## 2. Canvas
+
+`OhMyBubble --bench-canvas`: 10 000 circles and 300 text labels, ten camera zooms of 0.32 s, on the built-in
+120 Hz screen
+
+| What | Result |
+|---|---|
+| Frames per second during the zooms | 120 |
+| Frame time median, 95th percentile, worst | 8.33 ms, 8.99 ms, 9.33 ms |
+| Circles in one draw call | 10 001 |
+| Packing 10 000 circles (release build) | 183 ms, off the frame path |
+
+A level shows at most 250 bubbles plus previews (about 3 000 circles), so there is a wide margin
+
+## 3. Signing and Full Disk Access
+
+- `make app` twice with a source change in between: the designated requirement printed by `codesign -d -r-` is
+  identical both times (bundle id plus the Apple Development certificate), and holds no hash of the binary
+- The owner turned Full Disk Access on once on 2026-12-04; the app was rebuilt and reopened several times after
+  that and kept scanning Documents and Downloads without a question

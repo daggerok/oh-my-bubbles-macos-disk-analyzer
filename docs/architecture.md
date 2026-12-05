@@ -1,0 +1,34 @@
+# Architecture
+
+Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `BubbleCore`
+
+## BubbleCore - pure rules, no AppKit, no system calls
+- `Model/FileTree` the disk as flat arrays (one index per node, children are one range), `FileTree+Coding` its
+  byte form for the cache, `Level` the items of one folder copied out for the UI
+- `Accounting/TreeBuilder` turns directory listings into the tree: allocated size, hard links and clone groups
+  counted once at the lowest id, files under 1 MiB folded into one record per folder, folders still to be read
+  counted up to the root
+- `Packing/CirclePacker` front-chain circle packing, `LevelLayout` at most 250 bubbles plus "smaller items",
+  `LabelFit` what text fits a radius
+- `Progress/ScanProgress` the percent of the status line and the rate limiter of its updates
+- `Navigation/History`, `Format/ByteFormat`, `Format/PathDisplay`, `Safety/LimitedMode`
+
+## BubbleScan - Darwin calls
+- `BulkDirectoryReader` one `getattrlistbulk` call per few hundred entries, with the APFS extras
+- `ScanEngine` 8 plain threads share one stack of folders; the tree sits behind one lock; the UI asks for
+  snapshots, progress and what every thread is reading
+- `ScanCache` the last tree, LZFSE, in the user's Caches folder; `VolumeInfo`; `FullDiskAccess`
+
+## OhMyBubble - the app
+- `App/AppState` the one observable state on the main actor: scan life cycle, navigation, the level on screen
+- `App/LevelBuilder` tree + place + sort -> bubbles, their circles and the previews inside folders
+- `Canvas/BubbleCanvasView` an AppKit view: Metal for the circles (one instanced draw call, the shader is a Swift
+  string), a pool of text layers for labels, the mouse. It moves between pictures by sprite id: a new place zooms
+  like a camera through the circle both pictures share, the same place morphs bubble by bubble. No frames are
+  drawn while nothing moves
+- `Chrome/` SwiftUI: toolbar, breadcrumb, status line and activity panel, hover card, access card, settings
+
+## Rules
+- Whatever is used twice becomes one function or one view; rules live in `BubbleCore` with a test
+- Scripts and the Makefile find the repo from their own path
+- Tests never leave `.build/test-fixtures`; nothing in release 0.1 can remove or change a file
