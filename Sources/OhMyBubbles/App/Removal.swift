@@ -30,7 +30,7 @@ struct Toast: Equatable {
 
 extension AppState {
     func protection(of item: LevelItem) -> Protection {
-        guard let path = friendlyPath(of: item) else { return .blocked(tr("Not a single file or folder")) }
+        guard let path = friendlyPath(of: item) else { return .blocked(.notSingle) }
         return remover.policy.verdict(path: path, flags: item.flags)
     }
 
@@ -56,7 +56,7 @@ extension AppState {
         request.fromSelection = fromSelection
         for item in candidates.sorted(by: { $0.size > $1.size }) {
             switch remover.policy.verdict(path: item.path, flags: item.flags) {
-            case .blocked(let reason): request.blocked.append((item.path, reason))
+            case .blocked(let kind): request.blocked.append((item.path, kind.plain))
             case .warning(let text):
                 if !request.warnings.contains(text) { request.warnings.append(text) }
                 request.items.append(item)
@@ -216,7 +216,7 @@ extension AppState {
         let chosen = selectionState(of: item) == .selected
         add(chosen ? tr("Deselect") : tr("Select"), enabled: chosen || !verdict.isBlocked) { [weak self] in self?.toggleSelection(item) }
         add(tr("Remove..."), enabled: !verdict.isBlocked) { [weak self] in self?.requestRemoval(of: [item]) }
-        if case .blocked(let reason) = verdict { add(reason, enabled: false) {} }
+        if case .blocked(let kind) = verdict { add(kind.plain, enabled: false) {} }
         NSMenu.popUpContextMenu(menu, with: event, for: canvas)
     }
 
@@ -249,6 +249,11 @@ extension AppState {
                 showsSearch = true
                 searchText = "main"
             case "settings": break // the window opens in ContentView
+            case "suggest":
+                findSuggestions()
+                try? await Task.sleep(for: .seconds(1))
+                toggleSuggestions()
+                if let first = suggestions.first(where: { $0.blocked == nil }) { check(first, true) }
             case "language":
                 // a check of the live switch: the other language and color scheme for a few seconds, then back
                 let (was, colors) = (language, scheme)

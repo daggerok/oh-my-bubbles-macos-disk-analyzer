@@ -58,6 +58,17 @@ enum Preferences {
         set { write(newValue, forKey: "limitedMode") }
     }
 
+    static var preselectSafe: Bool {
+        get { store.bool(forKey: "preselectSafe") }
+        set { write(newValue, forKey: "preselectSafe") }
+    }
+
+    /// Names "You usually remove these" was told to stop offering
+    static var forgottenNames: Set<String> {
+        get { Set(store.stringArray(forKey: "forgottenNames") ?? []) }
+        set { write(newValue.sorted(), forKey: "forgottenNames") }
+    }
+
     static var sort: SortMode {
         get { SortMode(rawValue: store.string(forKey: "sort") ?? "") ?? .size }
         set { write(newValue.rawValue, forKey: "sort") }

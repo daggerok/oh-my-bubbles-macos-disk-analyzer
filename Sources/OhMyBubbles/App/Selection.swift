@@ -18,8 +18,8 @@ extension AppState {
     /// Cmd-click, X, the Select button and menu item: in, or out again
     func toggleSelection(_ item: LevelItem) {
         guard let path = selectionPath(of: item) else { return }
-        if selection.state(of: path) != .selected, case .blocked(let reason) = protection(of: item) {
-            show(Toast(lines: [tr("\"%@\" cannot be selected for removal: %@", item.name, reason)]))
+        if selection.state(of: path) != .selected, case .blocked(let kind) = protection(of: item) {
+            show(Toast(lines: [tr("\"%@\" cannot be selected for removal: %@", item.name, kind.plain)]))
             return
         }
         selection.toggle(path, info: Info(size: item.size, fileID: item.id, flags: item.flags))

@@ -59,6 +59,23 @@ protected folders then show as locked bubbles
 - The folder as a list: the list button or Cmd-Option-L. Click a column to sort, click a row to mark its bubble,
   double click to open. VoiceOver reads this list
 
+## Suggestions
+
+The sparkles button or Cmd-Option-S opens what the app thinks could go, in plain words. Nothing is removed from
+there: a check box puts the row into the normal selection, and Remove asks twice as always
+
+- "Safe to remove": things apps and tools make again by themselves - caches of apps that are not running (never of a
+  running app), build folders of projects you have not touched for a month, Xcode build results, Homebrew downloads,
+  extra copies of Java libraries, leftover browser copies. The Trash is shown as a hint: empty it in Finder
+- "Remove if you really need the space": nothing breaks, but the row says what it costs - Docker and Podman images,
+  AI models, the Java and Gradle libraries, iOS simulators and device files, folders of older JetBrains versions
+- "You usually remove these": names you removed at least twice before; "Stop suggesting this name" forgets one
+- "Check first": your own files, like old installers in Downloads. Never checked for you
+- Never offered and refused everywhere, with the reason in plain words: macOS itself, Mail, Messages, passwords,
+  calendars and contacts, Safari and Photos data, the homes of app data and settings
+- Each row has a second line with the technical name and the path, and "Show on the picture"
+- Settings -> Removal -> "Preselect safe items" checks the safe rows when the panel opens. It is off unless you turn it on
+
 ## Settings
 
 Cmd-, opens them. Every choice works at once and is remembered
@@ -67,7 +84,7 @@ Cmd-, opens them. Every choice works at once and is remembered
   Light, Dark), colors of the bubbles (Ocean, Sunset, Forest, Mono, Candy - each has a light and a dark set), bubbles
   per level, open at the folder you were in
 - Scanning: scanner threads, follow changes on the disk, limited mode (never asks for Full Disk Access)
-- Removal: to the Trash or away for good
+- Removal: to the Trash or away for good, preselect safe items in Suggestions
 - Advanced: clear the cache of the last scan, show the removal log in Finder
 
 ## Select many things
@@ -117,11 +134,10 @@ Cmd-, opens them. Every choice works at once and is remembered
 
 ## Status
 
-Release 1.1 "Fresh": everything above
+Release 1.2 "Suggest": everything above
 
 | Release | What you get |
 |---|---|
-| 1.2 Suggest | what is safe to remove, in plain words |
 | 1.3 Duplicates | files you have more than once |
 | 2.0 Quick Look | preview files like Finder |
 | 3.0 Inside archives | see what is inside a zip without unpacking it |

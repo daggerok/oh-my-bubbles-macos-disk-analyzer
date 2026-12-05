@@ -44,6 +44,14 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
+                if state.showsSuggestions, state.card == .none {
+                    SuggestionsPanel(state: state)
+                        .padding(.top, 8)
+                        .padding(.leading, 10)
+                        .padding(.bottom, WindowFit.bottomBar + 10 + (state.selection.isEmpty ? 0 : 44))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
                 if state.showsSearch {
                     SearchPanel(state: state)
                         .padding(.top, 10)
@@ -110,6 +118,8 @@ struct ContentView: View {
                     Image(systemName: "arrow.up.arrow.down")
                 }
                 .help(tr("Who sits in the middle"))
+                Button { state.toggleSuggestions() } label: { Image(systemName: "sparkles") }
+                    .help(tr("What could be removed, in plain words (Cmd-Option-S)"))
                 Button { state.toggleSearch() } label: { Image(systemName: "magnifyingglass") }
                     .help(tr("Find by name in this folder (Cmd-F)"))
                 Button { state.showsList.toggle() } label: { Image(systemName: "list.bullet") }
@@ -126,6 +136,7 @@ struct ContentView: View {
         .animation(.easeOut(duration: 0.15), value: state.toast)
         .animation(.easeOut(duration: 0.2), value: state.showsList)
         .animation(.easeOut(duration: 0.15), value: state.showsSearch)
+        .animation(.easeOut(duration: 0.2), value: state.showsSuggestions)
         .dropDestination(for: URL.self) { urls, _ in
             // a folder dropped on the window opens as bubbles in a window of its own
             let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }

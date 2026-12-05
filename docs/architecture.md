@@ -107,3 +107,16 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - Settings (`Chrome/SettingsView.swift`) are four groups, kept by `Preferences` in the user defaults of the bundle id;
   a check of the app (`--demo`, `--smoke`) keeps none of its changes
 
+## Suggest (release 1.2)
+
+- `BubbleCore/Suggest`: `SuggestionFinder.find(in:context:)` is the rule table, pure (a scanned tree, the home folder,
+  the time, the running apps and the names removed before in; the list out). `SuggestionCatalog` holds the plain
+  words of every kind next to the rules: title, reason, cost and the technical name; a test wants all four for each
+- Tiers: safe, if needed, usual (learned from the removal log: a name removed twice and not put back), check first.
+  "Never" is not a tier of the list: `ProtectedKind` names every place the app refuses, each with a plain and a
+  technical line, and `ProtectionPolicy` returns `.blocked(kind)`
+- The cache of a running app is never offered (`SuggestionFinder.isRunning`); what lies inside another suggestion is
+  not listed twice; sizes come from the tree, so clones and hard links count once
+- The app side (`App/Suggest.swift`) runs the rules off the main thread after every scan and round of changes. The
+  panel (`Chrome/SuggestViews.swift`) floats over the canvas; a check box only calls `selection.set`, removal goes the
+  usual way through both confirmations

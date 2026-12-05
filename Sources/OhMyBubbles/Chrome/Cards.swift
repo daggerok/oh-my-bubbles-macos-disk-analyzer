@@ -45,6 +45,8 @@ struct HoverCard: View {
                     .font(.caption)
                     .foregroundStyle(verdict.isBlocked ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
+                // the second line of a refusal: what a technical person calls the place
+                if let technical = verdict.technical { Text(technical).font(.caption2).foregroundStyle(.tertiary).padding(.leading, 22) }
             }
             HStack(spacing: 6) {
                 if item.canOpen {

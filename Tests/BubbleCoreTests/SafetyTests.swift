@@ -20,6 +20,30 @@ private let MB: Int64 = 1 << 20
         #expect(policy.verdict(path: path).isBlocked, "\(path)")
     }
 
+    @Test("what apps cannot live without is never removed, with a plain reason", arguments: [
+        ("/Users/me/Library/Mail", ProtectedKind.mail), ("/Users/me/Library/Mail/V10/INBOX.mbox", .mail),
+        ("/Users/me/Library/Messages/chat.db", .messages), ("/Users/me/Library/Keychains/login.keychain-db", .keychains),
+        ("/Users/me/Library/Calendars", .calendarsContacts), ("/Users/me/Library/Application Support/AddressBook/x", .calendarsContacts),
+        ("/Users/me/Library/Safari/History.db", .safari), ("/Users/me/Library/Photos", .photosData), ("/Users/me/.ssh/id_ed25519", .sshKeys),
+        ("/Users/me/Library/Preferences", .preferences), ("/Users/me/Library/Application Support", .appData),
+        ("/Users/me/Library/Containers", .appData), ("/Users/me/Library/Group Containers", .appData),
+        ("/Users/me/Library/Mobile Documents", .iCloudDrive), ("/System/Library", .system), ("/private/var/vm", .swap),
+    ])
+    func essential(path: String, kind: ProtectedKind) {
+        let verdict = policy.verdict(path: path)
+        #expect(verdict == .blocked(kind), "\(path)")
+        #expect(verdict.reason == kind.plain)
+        #expect(verdict.technical == kind.technical)
+    }
+
+    @Test("a single app's folder inside the homes of app data may go", arguments: [
+        "/Users/me/Library/Application Support/Jan", "/Users/me/Library/Containers/com.docker.docker", "/Users/me/Library/Caches/Homebrew",
+        "/Users/me/Library/Preferences/com.example.plist",
+    ])
+    func appFolders(path: String) {
+        #expect(!policy.verdict(path: path).isBlocked, "\(path)")
+    }
+
     @Test(arguments: [
         "/Users/me/Downloads/old", "/Users/me/Library/Caches/com.example/big.bin", "/usr/local/Cellar/thing",
         "/Applications/Docker.app", "/private/var/folders/ab/cache", "/Users/me/project/node_modules",
