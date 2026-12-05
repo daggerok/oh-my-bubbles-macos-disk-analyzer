@@ -50,7 +50,7 @@ struct ContentView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 if !state.hasMetal {
-                    Text("This Mac has no Metal device, the bubbles cannot be drawn")
+                    Text(tr("This Mac has no Metal device, the bubbles cannot be drawn"))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -82,10 +82,10 @@ struct ContentView: View {
             ToolbarItemGroup(placement: .navigation) {
                 Button { state.goBack() } label: { Image(systemName: "chevron.left") }
                     .disabled(!state.canGoBack)
-                    .help("Back (Cmd-[)")
+                    .help(tr("Back (Cmd-[)"))
                 Button { state.goForward() } label: { Image(systemName: "chevron.right") }
                     .disabled(!state.canGoForward)
-                    .help("Forward (Cmd-])")
+                    .help(tr("Forward (Cmd-])"))
             }
             ToolbarItem(placement: .principal) {
                 Breadcrumb(state: state)
@@ -93,29 +93,29 @@ struct ContentView: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 if let volume = state.volume { CapacityGauge(volume: volume) }
                 if state.options.dryRun {
-                    Text("Dry run").font(.callout.bold()).foregroundStyle(.orange)
-                        .help("Started with --dry-run: removals are only written to the log, nothing is touched")
+                    Text(tr("Dry run")).font(.callout.bold()).foregroundStyle(.orange)
+                        .help(tr("Started with --dry-run: removals are only written to the log, nothing is touched"))
                 }
                 if state.limited {
                     Button { state.askForAccessAgain() } label: { Image(systemName: "lock.fill") }
-                        .help("Limited scan: protected folders are locked. Click to give Full Disk Access")
+                        .help(tr("Limited scan: protected folders are locked. Click to give Full Disk Access"))
                 }
                 Menu {
-                    Picker("Sort", selection: $state.sort) {
+                    Picker(tr("Sort"), selection: $state.sort) {
                         ForEach(SortMode.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.inline)
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")
                 }
-                .help("Who sits in the middle")
+                .help(tr("Who sits in the middle"))
                 Button { state.toggleSearch() } label: { Image(systemName: "magnifyingglass") }
                     .help(tr("Find by name in this folder (Cmd-F)"))
                 Button { state.showsList.toggle() } label: { Image(systemName: "list.bullet") }
                     .help(tr("The folder as a list (Cmd-Option-L)"))
                 Button { state.rescan() } label: { Image(systemName: "arrow.clockwise") }
                     .disabled(state.card != .none)
-                    .help(state.location.path.isEmpty ? "Scan the disk again (Cmd-R)" : "Read this folder again (Cmd-R)")
+                    .help(state.location.path.isEmpty ? tr("Scan the disk again (Cmd-R)") : tr("Read this folder again (Cmd-R)"))
             }
         }
         .sheet(item: $state.removal) { request in
@@ -159,7 +159,7 @@ struct Breadcrumb: View {
             Button { state.go(to: .disk) } label: { Image(systemName: "internaldrive") }
                 .buttonStyle(.plain)
                 .foregroundStyle(state.location == .disk ? .primary : .secondary)
-                .help("The whole disk")
+                .help(tr("The whole disk"))
             let crumbs = state.crumbs
             // long paths collapse in the middle
             let visible = crumbs.count > 6 ? Array(crumbs.prefix(2)) + [("...", crumbs[crumbs.count - 4].location)] + Array(crumbs.suffix(3)) : crumbs
@@ -189,13 +189,13 @@ struct CapacityGauge: View {
         HStack(spacing: 8) {
             ProgressView(value: ByteFormat.fraction(volume.used, of: volume.total))
                 .frame(width: 70)
-            Text("\(ByteFormat.string(volume.available)) available")
+            Text(tr("%@ available", ByteFormat.string(volume.available)))
                 .font(.callout)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 6)
-        .help("\(ByteFormat.string(volume.used)) used of \(ByteFormat.string(volume.total)). \(ByteFormat.string(volume.available)) available: \(ByteFormat.string(volume.freeNow)) free now, \(ByteFormat.string(volume.purgeable)) purgeable")
+        .help(tr("%@ used of %@. %@ available: %@ free now, %@ purgeable", ByteFormat.string(volume.used), ByteFormat.string(volume.total), ByteFormat.string(volume.available), ByteFormat.string(volume.freeNow), ByteFormat.string(volume.purgeable)))
     }
 }
 
@@ -224,14 +224,14 @@ struct BottomBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(state.scanningLoud ? "Show what every scanner thread is reading" : "")
+            .help(state.scanningLoud ? tr("Show what every scanner thread is reading") : "")
             if state.scanningLoud {
-                Button("Stop") { state.stopScan() }
+                Button(tr("Stop")) { state.stopScan() }
                     .controlSize(.small)
-                    .help("Stop the scan and keep what was read")
+                    .help(tr("Stop the scan and keep what was read"))
             }
             if state.unreadableNow > 0 {
-                Button("\(state.unreadableNow.formatted()) folders unreadable") { showsUnreadable = true }
+                Button(tr("%@ folders unreadable", state.unreadableNow.formatted())) { showsUnreadable = true }
                     .buttonStyle(.link)
                     .popover(isPresented: $showsUnreadable, arrowEdge: .top) { UnreadableList(state: state) }
             }
@@ -247,37 +247,37 @@ struct BottomBar: View {
     }
 
     private var status: String {
-        if state.card != .none { return "Waiting for your answer" }
+        if state.card != .none { return tr("Waiting for your answer") }
         if state.catchingUp, let scanned = state.scannedAt { return tr("Showing scan from %@ · checking what changed...", ago(scanned)) }
         if state.scanningLoud, let scope = state.scope {
-            return "Reading \(state.shortPath(PathDisplay.join(state.rootPath, scope))) again... \(state.progressText)"
+            return tr("Reading %@ again... %@", state.shortPath(PathDisplay.join(state.rootPath, scope)), state.progressText)
         }
         if state.scanningLoud {
-            if let scanned = state.scannedAt { return "Showing scan from \(ago(scanned)) · refreshing... \(state.progressText)" }
-            return "Scanning... \(state.progressText)"
+            if let scanned = state.scannedAt { return tr("Showing scan from %@ · refreshing... %@", ago(scanned), state.progressText) }
+            return tr("Scanning... %@", state.progressText)
         }
         if state.stopped {
-            if let scanned = state.scannedAt { return "Refresh stopped · showing scan from \(ago(scanned))" }
-            return "Scan stopped · the picture is partial"
+            if let scanned = state.scannedAt { return tr("Refresh stopped · showing scan from %@", ago(scanned)) }
+            return tr("Scan stopped · the picture is partial")
         }
-        if state.justFinished { return "Up to date" }
+        if state.justFinished { return tr("Up to date") }
         if state.isLive, state.cached != nil { return tr("Up to date · changes on the disk show by themselves") }
-        if let scanned = state.scannedAt { return "Scanned \(ago(scanned))" }
+        if let scanned = state.scannedAt { return tr("Scanned %@", ago(scanned)) }
         return ""
     }
 
     private var summary: String {
         let folder = state.level.folder
         let name = folder.id == LevelItem.rootID ? state.rootName : folder.name
-        return "\(name) · \(ByteFormat.string(folder.size)) · \(Int(folder.items).formatted(.number.notation(.compactName))) files"
+        return tr("%@ · %@ · %@ files", name, ByteFormat.string(folder.size), Int(folder.items).formatted(.number.notation(.compactName)))
     }
 
     private func ago(_ date: Date) -> String {
         let seconds = Int(Date().timeIntervalSince(date))
-        if seconds < 60 { return "just now" }
-        if seconds < 3600 { return "\(seconds / 60) min ago" }
-        if seconds < 86400 { return "\(seconds / 3600) h ago" }
-        return "\(seconds / 86400) d ago"
+        if seconds < 60 { return tr("just now") }
+        if seconds < 3600 { return tr("%lld min ago", seconds / 60) }
+        if seconds < 86400 { return tr("%lld h ago", seconds / 3600) }
+        return tr("%lld d ago", seconds / 86400)
     }
 }
 
@@ -289,24 +289,24 @@ struct ActivityPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 16) {
-                counter("Folders read", state.progress.directories)
-                counter("Files read", state.progress.files)
-                counter("Folders waiting", state.activity.waiting)
-                counter("Unreadable", state.progress.unreadable)
+                counter(tr("Folders read"), state.progress.directories)
+                counter(tr("Files read"), state.progress.files)
+                counter(tr("Folders waiting"), state.activity.waiting)
+                counter(tr("Unreadable"), state.progress.unreadable)
                 Spacer()
             }
             .padding(.bottom, 3)
             ForEach(Array(state.activity.reading.enumerated()), id: \.offset) { index, path in
                 HStack(spacing: 8) {
                     Text("\(index + 1)").foregroundStyle(.tertiary).frame(width: 18, alignment: .trailing)
-                    Text(path.isEmpty ? "waiting" : state.shortPath(path))
+                    Text(path.isEmpty ? tr("waiting") : state.shortPath(path))
                         .foregroundStyle(path.isEmpty ? .tertiary : .secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
             }
             if state.activity.reading.isEmpty {
-                Text(state.stopped ? "Stopped" : "Done").foregroundStyle(.secondary)
+                Text(state.stopped ? tr("Stopped") : tr("Done")).foregroundStyle(.secondary)
             }
         }
         .font(.caption)
@@ -333,13 +333,13 @@ private struct UnreadableList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(state.limited ? "Could not be read: they need Full Disk Access or administrator rights" : "Could not be read: they need administrator rights")
+            Text(state.limited ? tr("Could not be read: they need Full Disk Access or administrator rights") : tr("Could not be read: they need administrator rights"))
                 .font(.headline)
-            Text("Their sizes are unknown and count as hidden space")
+            Text(tr("Their sizes are unknown and count as hidden space"))
                 .foregroundStyle(.secondary)
             List(paths, id: \.self) { Text($0).lineLimit(1).truncationMode(.middle).textSelection(.enabled) }
                 .frame(width: 520, height: 280)
-            if state.unreadableNow > paths.count { Text("and \(state.unreadableNow - paths.count) more").foregroundStyle(.secondary) }
+            if state.unreadableNow > paths.count { Text(tr("and %lld more", state.unreadableNow - paths.count)).foregroundStyle(.secondary) }
         }
         .padding(14)
         .onAppear { paths = state.unreadableFolders() }

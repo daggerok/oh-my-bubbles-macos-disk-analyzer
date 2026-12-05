@@ -15,12 +15,12 @@ struct RemovalSheet: View {
             if request.step == 1 { first } else { second }
             HStack {
                 if state.options.dryRun {
-                    Label("Dry run: nothing will be touched", systemImage: "eye").font(.callout).foregroundStyle(.secondary)
+                    Label(tr("Dry run: nothing will be touched"), systemImage: "eye").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Cancel") { state.cancelRemoval() }
+                Button(tr("Cancel")) { state.cancelRemoval() }
                     .keyboardShortcut(.defaultAction)
-                Button(request.step == 1 ? "Yes, I want to remove" : "Yes, I'm sure", role: .destructive) {
+                Button(request.step == 1 ? tr("Yes, I want to remove") : tr("Yes, I'm sure"), role: .destructive) {
                     if request.step == 1 { state.confirmFirst() } else { state.confirmSecond() }
                 }
                 .disabled(request.going.isEmpty || (request.step == 2 && !armed))
@@ -41,9 +41,9 @@ struct RemovalSheet: View {
     }
 
     private var title: String {
-        if request.step == 2 { return "Are you sure?" }
-        if request.items.isEmpty { return "Nothing here can be removed" }
-        return request.items.count == 1 ? "Do you want to remove \"\(name(request.items[0].path))\"?" : "Do you want to remove \(request.items.count) items?"
+        if request.step == 2 { return tr("Are you sure?") }
+        if request.items.isEmpty { return tr("Nothing here can be removed") }
+        return request.items.count == 1 ? tr("Do you want to remove \"%@\"?", name(request.items[0].path)) : tr("Do you want to remove %lld items?", request.items.count)
     }
 
     private var first: some View {
@@ -57,12 +57,12 @@ struct RemovalSheet: View {
                             Text(ByteFormat.string(item.size)).monospacedDigit().foregroundStyle(.secondary)
                         }
                     }
-                    if request.items.count > 5 { Text("and \(request.items.count - 5) more").foregroundStyle(.secondary) }
+                    if request.items.count > 5 { Text(tr("and %lld more", request.items.count - 5)).foregroundStyle(.secondary) }
                 }
-                Text(state.permanent ? "\(amounts). This cannot be undone" : "\(amounts) after you empty the Trash")
+                Text(state.permanent ? tr("%@. This cannot be undone", amounts) : tr("%@ after you empty the Trash", amounts))
                     .fixedSize(horizontal: false, vertical: true)
                 if let measure = state.removalMeasure, measure.kept > 0 {
-                    Label("\(ByteFormat.string(measure.kept)) is shared with copies you keep and stays on disk", systemImage: "exclamationmark.triangle")
+                    Label(tr("%@ is shared with copies you keep and stays on disk", ByteFormat.string(measure.kept)), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -72,12 +72,12 @@ struct RemovalSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !request.blocked.isEmpty {
-                Text(request.blocked.count == 1 ? "1 item is protected and stays" : "\(request.blocked.count) items are protected and stay")
+                Text(request.blocked.count == 1 ? tr("1 item is protected and stays") : tr("%lld items are protected and stay", request.blocked.count))
                     .foregroundStyle(.secondary)
                 reasons(request.blocked.prefix(4).map { ($0.path, $0.reason) })
             }
             if !request.items.isEmpty {
-                Toggle("Delete permanently instead of moving to the Trash", isOn: $state.permanent)
+                Toggle(tr("Delete permanently instead of moving to the Trash"), isOn: $state.permanent)
             }
         }
     }
@@ -85,22 +85,22 @@ struct RemovalSheet: View {
     private var second: some View {
         VStack(alignment: .leading, spacing: 10) {
             let going = request.going
-            let what = going.count == 1 ? "\"\(name(going[0].path))\"" : "\(going.count) items"
+            let what = going.count == 1 ? "\"\(name(going[0].path))\"" : tr("%lld items", going.count)
             if going.isEmpty {
-                Text("Nothing will be removed")
+                Text(tr("Nothing will be removed"))
             } else if state.permanent {
-Text("\(what), \(ByteFormat.string(size)) will be deleted permanently. This cannot be undone")
+Text(tr("%@, %@ will be deleted permanently. This cannot be undone", what, ByteFormat.string(size)))
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-Text("\(what), \(ByteFormat.string(size)) will be moved to the Trash")
+Text(tr("%@, %@ will be moved to the Trash", what, ByteFormat.string(size)))
                     .fixedSize(horizontal: false, vertical: true)
                 if going.count == 1, let target = state.remover.trashTarget(for: going[0].path) {
-                    Text("It will be at \(state.shortPath(target))").font(.callout).foregroundStyle(.secondary)
+                    Text(tr("It will be at %@", state.shortPath(target))).font(.callout).foregroundStyle(.secondary)
                         .lineLimit(2).truncationMode(.middle)
                 }
             }
             if !request.refusals.isEmpty {
-                Text(request.refusals.count == 1 ? "1 item stays where it is" : "\(request.refusals.count) items stay where they are")
+                Text(request.refusals.count == 1 ? tr("1 item stays where it is") : tr("%lld items stay where they are", request.refusals.count))
                     .foregroundStyle(.secondary)
                 reasons(request.items.filter { request.refusals[$0.path] != nil }.prefix(4).map { ($0.path, request.refusals[$0.path] ?? "") })
             }
@@ -114,14 +114,14 @@ Text("\(what), \(ByteFormat.string(size)) will be moved to the Trash")
     }
 
     private var amounts: String {
-        guard let measure = state.removalMeasure else { return "\(ByteFormat.string(request.size)) on disk. Counting what will be freed..." }
-        return "\(ByteFormat.string(size)) on disk. About \(ByteFormat.string(measure.freed)) will be freed"
+        guard let measure = state.removalMeasure else { return tr("%@ on disk. Counting what will be freed...", ByteFormat.string(request.size)) }
+        return tr("%@ on disk. About %@ will be freed", ByteFormat.string(size), ByteFormat.string(measure.freed))
     }
 
     private func reasons(_ rows: [(String, String)]) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(rows, id: \.0) { path, reason in
-                Text("\(name(path)): \(reason)").font(.callout).foregroundStyle(.secondary)
+                Text(tr("%@: %@", name(path), reason)).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -143,16 +143,16 @@ struct ToastView: View {
                     Label(line, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                         .lineLimit(3).truncationMode(.middle)
                 }
-                if toast.failures.count > 6 { Text("and \(toast.failures.count - 6) more not removed").foregroundStyle(.secondary) }
+                if toast.failures.count > 6 { Text(tr("and %lld more not removed", toast.failures.count - 6)).foregroundStyle(.secondary) }
             }
             .font(.callout)
             if toast.offersUndo, state.canUndo {
-                Button("Undo") { state.undo() }
+                Button(tr("Undo")) { state.undo() }
             }
             Button { state.toast = nil } label: { Image(systemName: "xmark") }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("Close")
+                .help(tr("Close"))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

@@ -19,7 +19,7 @@ extension AppState {
     func toggleSelection(_ item: LevelItem) {
         guard let path = selectionPath(of: item) else { return }
         if selection.state(of: path) != .selected, case .blocked(let reason) = protection(of: item) {
-            show(Toast(lines: ["\"\(item.name)\" cannot be selected for removal: \(reason)"]))
+            show(Toast(lines: [tr("\"%@\" cannot be selected for removal: %@", item.name, reason)]))
             return
         }
         selection.toggle(path, info: Info(size: item.size, fileID: item.id, flags: item.flags))

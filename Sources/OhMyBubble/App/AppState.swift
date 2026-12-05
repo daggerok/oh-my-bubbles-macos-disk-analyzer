@@ -449,7 +449,7 @@ final class AppState {
         let state = ScanProgress(
             scanned: progress.bytes, expected: expectedBytes, finished: false, sharedSpace: progress.sawSharedSpace,
             unreadable: progress.unreadable, limited: limited)
-        var parts = [state.text, "\(progress.entries.formatted(.number.notation(.compactName))) items", ByteFormat.string(progress.bytes), ScanProgress.elapsed(scanSeconds)]
+        var parts = [state.text, tr("%@ items", progress.entries.formatted(.number.notation(.compactName))), ByteFormat.string(progress.bytes), ScanProgress.elapsed(scanSeconds)]
         parts.removeAll { $0.isEmpty }
         return parts.joined(separator: " · ")
     }
@@ -726,7 +726,7 @@ final class AppState {
         var result: [(String, Location)] = [(rootName, .folder(path: [], skip: 0))]
         guard case .folder(let path, let skip) = history.current else { return [] }
         for index in path.indices { result.append((path[index], .folder(path: Array(path[...index]), skip: 0))) }
-        if skip > 0 { result.append(("smaller items", history.current)) }
+        if skip > 0 { result.append((tr("smaller items"), history.current)) }
         return result
     }
 
@@ -775,9 +775,9 @@ final class AppState {
         let others = siblings.filter { $0.mountPoint != "/" && $0.mountPoint != PathDisplay.dataVolume }.reduce(0) { $0 + $1.used }
         let flags: NodeFlags = [.synthetic]
         if system > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 1, name: "macOS", size: system, items: 0, flags: flags.union(.restricted))) }
-        if others > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 2, name: "Other system volumes", size: others, items: 0, flags: flags)) }
+        if others > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 2, name: tr("Other system volumes"), size: others, items: 0, flags: flags)) }
         let hidden = (volume.total - volume.freeNow) - scanned - system - others
-        if hidden > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 3, name: "Hidden space", size: hidden, items: 0, flags: flags)) }
+        if hidden > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 3, name: tr("Hidden space"), size: hidden, items: 0, flags: flags)) }
         return result
     }
 
@@ -797,8 +797,8 @@ final class AppState {
                 id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: Float(0.86 * min(canvas.levelAspect, 1)), fill: palette.containerFill, ring: palette.accent,
                 style: .gauge, gauge: Float(ByteFormat.fraction(volume.used, of: volume.total)), ringWidth: 13,
                 label: Sprite.Label(lines: [
-                    volume.name, "\(ByteFormat.string(volume.used)) used of \(ByteFormat.string(volume.total))",
-                    "\(ByteFormat.string(volume.available)) available",
+                    volume.name, tr("%@ used of %@", ByteFormat.string(volume.used), ByteFormat.string(volume.total)),
+                    tr("%@ available", ByteFormat.string(volume.available)),
                 ], dark: !canvas.isDark), item: 0)]
         case .folder(let path, let skip):
             let radius = Double(canvas.levelRadius)
@@ -866,7 +866,7 @@ final class AppState {
                 sprite.ring = palette.containerRing
                 sprite.ring.w = 0.7
                 sprite.ringWidth = 1.5
-                lines[0] = "\(Int(item.items).formatted()) smaller items"
+                lines[0] = tr("%@ smaller items", Int(item.items).formatted())
             } else if !item.flags.isDisjoint(with: [.unreadable, .locked]) {
                 sprite.style = .hatched
             }

@@ -67,22 +67,22 @@ public struct Remover: Sendable {
     /// Why this item will not be removed, nil when it can be. Asked by the second dialog and again by `remove`
     public func refusal(for item: RemovalItem, mode: RemovalMode) -> String? {
         let path = item.path
-        if let allowedRoot, !path.hasPrefix(allowedRoot + "/") { return "Outside \(allowedRoot): never removed in this mode" }
+        if let allowedRoot, !path.hasPrefix(allowedRoot + "/") { return tr("Outside %@: never removed in this mode", allowedRoot) }
         var info = statfs()
         let readOnly = statfs(path, &info) == 0 && info.f_flags & UInt32(MNT_RDONLY) != 0
         if case .blocked(let reason) = policy.verdict(path: path, flags: item.flags, readOnlyVolume: readOnly) { return reason }
         var status = stat()
-        guard lstat(path, &status) == 0 else { return "No longer there" }
-        if item.fileID != 0, UInt64(status.st_ino) != item.fileID { return "Changed since the scan: scan again first" }
-        if access(ProtectionPolicy.parent(of: path), W_OK) != 0 { return "Needs administrator rights" }
+        guard lstat(path, &status) == 0 else { return tr("No longer there") }
+        if item.fileID != 0, UInt64(status.st_ino) != item.fileID { return tr("Changed since the scan: scan again first") }
+        if access(ProtectionPolicy.parent(of: path), W_OK) != 0 { return tr("Needs administrator rights") }
         guard mode == .trash else { return nil }
-        guard let target = trashTarget(for: path), let folder = trashFolder(for: path) else { return "No Trash for this volume" }
+        guard let target = trashTarget(for: path), let folder = trashFolder(for: path) else { return tr("No Trash for this volume") }
         var existing = stat()
-        if lstat(target, &existing) == 0 { return "Already in the Trash at \(target): empty the Trash or move it first" }
+        if lstat(target, &existing) == 0 { return tr("Already in the Trash at %@: empty the Trash or move it first", target) }
         // a rename never copies: the Trash folder must be on the same volume as the item
         var probe = folder
         while lstat(probe, &existing) != 0, probe.count > 1 { probe = ProtectionPolicy.parent(of: probe) }
-        if existing.st_dev != status.st_dev { return "The Trash is on another volume" }
+        if existing.st_dev != status.st_dev { return tr("The Trash is on another volume") }
         return nil
     }
 
@@ -113,7 +113,7 @@ public struct Remover: Sendable {
         do { try log.append(records) } catch {
             // without the log there is no undo: say so on every item that was moved
             for index in outcomes.indices where outcomes[index].error == nil && !dryRun {
-                outcomes[index].error = "Removed, but the log could not be written: undo will not work"
+                outcomes[index].error = tr("Removed, but the log could not be written: undo will not work")
             }
         }
         return outcomes
@@ -126,7 +126,7 @@ public struct Remover: Sendable {
                 let reason = String(cString: strerror(errno))
                 for made in created.reversed() { rmdir(made) }
                 created = []
-                return "Cannot create \(parent): \(reason)"
+                return tr("Cannot create %@: %@", parent, reason)
             }
             if parent != folder { created.append(parent) }
         }
@@ -151,12 +151,12 @@ public struct Remover: Sendable {
             var outcome = RemovalOutcome(path: record.original, size: record.size, trash: record.trash, error: nil)
             var status = stat()
             if let allowedRoot, !record.original.hasPrefix(allowedRoot + "/") {
-                outcome.error = "Outside \(allowedRoot)"
+                outcome.error = tr("Outside %@", allowedRoot)
             } else if let trash = record.trash {
                 if lstat(record.original, &status) == 0 {
-                    outcome.error = "Something else is at \(record.original) now"
+                    outcome.error = tr("Something else is at %@ now", record.original)
                 } else if lstat(trash, &status) != 0 {
-                    outcome.error = "No longer in the Trash"
+                    outcome.error = tr("No longer in the Trash")
                 } else {
                     try? FileManager.default.createDirectory(
                         atPath: ProtectionPolicy.parent(of: record.original), withIntermediateDirectories: true)
@@ -168,7 +168,7 @@ public struct Remover: Sendable {
                     }
                 }
             } else {
-                outcome.error = "Deleted permanently"
+                outcome.error = tr("Deleted permanently")
             }
             var entry = record
             entry.kind = .undone

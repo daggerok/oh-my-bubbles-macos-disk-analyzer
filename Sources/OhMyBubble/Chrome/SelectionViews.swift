@@ -11,12 +11,12 @@ struct SelectionTray: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
             Text(summary(picks.count)).lineLimit(1)
             Spacer()
-            Button("Review") { state.showsReview.toggle() }
+            Button(tr("Review")) { state.showsReview.toggle() }
                 .popover(isPresented: $state.showsReview, arrowEdge: .top) { ReviewList(state: state) }
-                .help("The selected items, biggest first")
-            Button("Clear") { state.clearSelection() }
-            Button("Remove...", role: .destructive) { state.removeSelection() }
-                .help("Remove the selected items (Cmd-Delete). Asks twice")
+                .help(tr("The selected items, biggest first"))
+            Button(tr("Clear")) { state.clearSelection() }
+            Button(tr("Remove..."), role: .destructive) { state.removeSelection() }
+                .help(tr("Remove the selected items (Cmd-Delete). Asks twice"))
         }
         .controlSize(.small)
         .font(.callout)
@@ -28,8 +28,9 @@ struct SelectionTray: View {
 
     private func summary(_ count: Int) -> String {
         let size = ByteFormat.string(state.selection.total)
-        let free = state.willFree.map { "will free about \(ByteFormat.string($0))" } ?? "counting what it will free..."
-        return "\(count == 1 ? "1 item" : "\(count) items") selected · \(size) on disk · \(free)"
+        let free = state.willFree.map { tr("will free about %@", ByteFormat.string($0)) } ?? tr("counting what it will free...")
+        let items = count == 1 ? tr("1 item") : tr("%lld items", count)
+        return tr("%@ selected · %@ on disk · %@", items, size, free)
     }
 }
 
@@ -40,7 +41,7 @@ private struct ReviewList: View {
     var body: some View {
         let picks = state.selection.roots
         VStack(alignment: .leading, spacing: 8) {
-            Text(picks.count == 1 ? "1 selected item" : "\(picks.count) selected items").font(.headline)
+            Text(picks.count == 1 ? tr("1 selected item") : tr("%lld selected items", picks.count)).font(.headline)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(picks, id: \.path) { pick in
@@ -49,12 +50,12 @@ private struct ReviewList: View {
                             Button { state.deselect(pick.path) } label: { Image(systemName: "checkmark.square.fill") }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.tint)
-                                .help("Take it out of the selection")
+                                .help(tr("Take it out of the selection"))
                             Button { state.jump(to: pick.path) } label: {
                                 HStack(spacing: 8) {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(pick.path.last ?? "").lineLimit(1).truncationMode(.middle)
-                                        Text(state.shortPath(PathDisplay.join(state.rootPath, Array(pick.path.dropLast()))) + (excluded > 0 ? " · \(excluded) inside not selected" : ""))
+                                        Text(state.shortPath(PathDisplay.join(state.rootPath, Array(pick.path.dropLast()))) + (excluded > 0 ? tr(" · %lld inside not selected", excluded) : ""))
                                             .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                                     }
                                     Spacer()
@@ -63,7 +64,7 @@ private struct ReviewList: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .help("Show it in its folder")
+                            .help(tr("Show it in its folder"))
                         }
                         .padding(.vertical, 3)
                     }
