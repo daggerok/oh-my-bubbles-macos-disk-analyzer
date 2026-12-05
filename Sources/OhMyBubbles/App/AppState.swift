@@ -161,7 +161,7 @@ final class AppState {
 
     // the scan: `engine` is the running or finished one, `cached` is the last picture shown until a running
     // scan finishes
-    @ObservationIgnored private var engine: ScanEngine?
+    @ObservationIgnored private(set) var engine: ScanEngine?
     @ObservationIgnored var cached: FileTree?
     @ObservationIgnored private var showsEngine = false
     @ObservationIgnored private(set) var rootPath = PathDisplay.dataVolume
@@ -178,6 +178,8 @@ final class AppState {
     @ObservationIgnored private(set) var grafting = false
     /// Folders put into the picture the fast way since the tree was last compacted
     @ObservationIgnored private var grafts = 0
+    /// Records in the tree when it was last tidy; what grafts add on top of that is leftovers
+    @ObservationIgnored private var liveNodes = 0
     @ObservationIgnored private var working: TreeBox?
     @ObservationIgnored private var lastSave = Date.distantPast
     @ObservationIgnored private var unsaved = false
@@ -208,6 +210,39 @@ final class AppState {
     @ObservationIgnored let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
         .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     @ObservationIgnored private(set) var started = false
+
+    // MARK: what the app itself uses (R24, R25; the code is in Resources.swift)
+
+    /// Memory, processor time, threads and disk reads of this process, looked up once a second
+    var usage = ProcessUsage()
+    /// Processor use right now; 100 is one core kept busy
+    var cpuPercent = 0.0
+    /// Why the app holds back right now; nil when it runs free
+    var holdReason: ResourcePolicy.Reason?
+    var memoryLevel = ResourcePolicy.MemoryLevel.fine
+    /// The app stopped its own work because of memory; stays until the next scan is started
+    var stoppedFor: ResourcePolicy.Reason?
+    var showsUsage: Bool = true {
+        didSet { Preferences.showsUsage = showsUsage }
+    }
+    var memoryBudget: Int64 = ResourcePolicy.defaultBudget {
+        didSet {
+            Preferences.memoryBudget = memoryBudget
+            checkResources()
+        }
+    }
+    @ObservationIgnored var usageTimer: Timer?
+    @ObservationIgnored var usageMark: (cpu: Double, at: TimeInterval)?
+    @ObservationIgnored var systemLoad = SystemLoad()
+    @ObservationIgnored var pressureSource: DispatchSourceMemoryPressure?
+    @ObservationIgnored var systemPressure = ResourcePolicy.Pressure.normal
+    /// Seconds in a row other programs kept the Mac busy (or left it alone): the scan backs off after three
+    @ObservationIgnored var busySeconds = 0
+    @ObservationIgnored var othersAreBusy = false
+    @ObservationIgnored var resourcePlan = ResourcePolicy.plan(ResourcePolicy.Inputs())
+    /// The duplicate search was paused by the plan and starts again when the plan allows
+    @ObservationIgnored var duplicatesHeld = false
+    @ObservationIgnored var quitting = false
     @ObservationIgnored var onSmokeReady: (() -> Void)?
 
     init(options: LaunchOptions) {
@@ -228,6 +263,8 @@ final class AppState {
         preselectSafe = Preferences.preselectSafe
         looksForDuplicates = Preferences.looksForDuplicates
         showsActivity = Preferences.showsActivity
+        showsUsage = Preferences.showsUsage
+        memoryBudget = options.memoryLimitMB.map { Int64(max($0, 16)) * 1_000_000 } ?? Preferences.memoryBudget
         keepsFresh = Preferences.keepsFresh
         showsList = Preferences.showsList
         bubbleLimit = Preferences.bubbleLimit
@@ -272,6 +309,7 @@ final class AppState {
         guard !started else { return }
         started = true
         applyTheme()
+        startResourceWatch()
         if options.benchCanvas {
             runCanvasBenchmark()
             return
@@ -280,7 +318,7 @@ final class AppState {
         if options.demo != nil, options.root != nil { onSmokeReady = { [weak self] in self?.runDemo() } }
         canUndo = !options.dryRun && remover.canUndo
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveBeforeQuit() }
+            MainActor.assumeIsolated { self?.stopEverythingForQuit() }
         }
         volume = try? VolumeInfo.boot()
         if let root = options.root {
@@ -330,6 +368,7 @@ final class AppState {
         let tree = await Task.detached { ScanCache.standard().load(volumeUUID: uuid, rootPath: root) }.value
         guard let tree else { return }
         cached = tree
+        liveNodes = tree.count
         scannedAt = Date(timeIntervalSince1970: TimeInterval(tree.scannedAt))
         unreadable = Int(tree.unreadableCount)
         rebuild(animated: true)
@@ -473,9 +512,12 @@ final class AppState {
         if let keeps { scan.skip.formUnion(keeps.map { PathDisplay.join(scan.root, [$0]) }) }
         let engine = ScanEngine(options: scan)
         self.engine = engine
+        stoppedFor = nil
+        engine.allow(threads: resourcePlan.threads)
         if scanActivity == nil {
-            scanActivity = ProcessInfo.processInfo.beginActivity(
-                options: .userInitiatedAllowingIdleSystemSleep, reason: "Scanning the disk")
+            // a background job: macOS does not put the app to sleep in the middle of it, and does not treat it as
+            // something the user waits for with a hand on the mouse either
+            scanActivity = ProcessInfo.processInfo.beginActivity(options: .background, reason: "Scanning the disk")
         }
         scanning = true
         stopped = false
@@ -611,8 +653,10 @@ final class AppState {
                     // the fast way: the new content goes to the end of the tree, compacted when the round is over
                     return box.tree.graft(found.node, with: tree, keeping: keeps ?? [])
                 }.value
-                grafting = false
-                guard run == generation else { return }
+                guard run == generation, !quitting else {
+                    grafting = false
+                    return
+                }
                 grafts += 1
                 self.scope = nil
                 scopeKeeps = nil
@@ -620,9 +664,23 @@ final class AppState {
                 if !stale.isEmpty { rescanFolders(stale.map { scope + [$0] }) }
                 if nothingQueued {
                     working = nil
-                    show(box.tree)
+                    var result = box.tree
+                    if ResourcePolicy.compactionDue(nodes: result.count, live: liveNodes) {
+                        // too many leftovers of earlier rounds: tidied now, before the picture is shown, so the tree
+                        // never grows past a quarter above what the disk holds
+                        let crowded = result
+                        result = await Task.detached(priority: .utility) { crowded.compacted() }.value
+                        guard run == generation, !quitting else {
+                            grafting = false
+                            return
+                        }
+                        grafts = 0
+                    }
+                    grafting = false
+                    show(result)
                     onSmokeReady?()
                 } else {
+                    grafting = false
                     startNextRescan()
                 }
             }
@@ -636,6 +694,7 @@ final class AppState {
     /// Makes `tree` the picture: on screen, in the cache file, with fresh free space numbers
     func show(_ tree: FileTree) {
         cached = tree
+        if grafts == 0 { liveNodes = tree.count }
         unreadable = Int(tree.unreadableCount)
         volume = (try? VolumeInfo.boot()) ?? volume
         if nothingQueued {
@@ -649,9 +708,9 @@ final class AppState {
             liveRun = false
             if isBootDisk { siblings = VolumeInfo.containerVolumes() }
             unsaved = true
-            // quiet rounds come every few seconds on a busy disk: the cache is written every five minutes and on
-            // quit, not after each of them
-            if !quiet || Date().timeIntervalSince(lastSave) > 300 { saveCache(tree) }
+            // quiet rounds come every few seconds on a busy disk: the cache is written once a minute, not after
+            // each of them, and never on quit
+            if !quiet || Date().timeIntervalSince(lastSave) > 60 { saveCache(tree) }
         }
         refreshSelection(with: tree)
         if nothingQueued {
@@ -687,6 +746,7 @@ final class AppState {
                 // nothing was read since: the compact tree takes over (node numbers changed, the picture is redrawn)
                 if let tidy, grafts == seen, !scanning, !grafting, working == nil {
                     grafts = 0
+                    liveNodes = tidy.count
                     cached = tidy
                     unreadable = Int(tidy.unreadableCount)
                     rebuild(animated: false)
@@ -695,14 +755,32 @@ final class AppState {
         }
     }
 
-    /// On quit: what the quiet rounds changed since the last write goes to the cache now
-    func saveBeforeQuit() {
-        guard unsaved, isBootDisk, !scanning, !grafting, let tree = cached, options.demo == nil || options.demo == "live" else { return }
-        let result = grafts > 0 ? tree.compacted() : tree
-        if (try? ScanCache.standard().save(result)) != nil, appliedEvent > 0 {
-            ScanCache.standard().saveEvent(appliedEvent, volumeUUID: result.volumeUUID)
-        }
-        unsaved = false
+    /// Cmd-Q, the last window closed: every job is told to stop and nothing is waited for. No cache is written
+    /// here: the file on disk is the last finished picture with the event it is true up to, and the next launch
+    /// reads what changed since. (Before 1.3.2 the tree of the whole disk was tidied and written right here, on the
+    /// main thread: the quit hung for seconds)
+    func stopEverythingForQuit() {
+        quitting = true
+        timer?.invalidate()
+        usageTimer?.invalidate()
+        engine?.cancel()
+        pauseDuplicates()
+        stopWatching()
+    }
+
+    /// Lists that can be made again in a moment go: the small files of visited folders, search hits
+    func shedCaches() {
+        details = [:]
+        detailOrder = []
+        searchHits = []
+    }
+
+    /// The work the app stops by itself when memory runs out: the scan, the round of rescans, the search
+    func stopWork(for reason: ResourcePolicy.Reason) {
+        let wasWorking = scanning || duplicateToken != nil
+        pauseDuplicates()
+        if scanning { stopScan() }
+        if wasWorking { stoppedFor = reason }
     }
 
     func readTree<Result>(_ body: (FileTree) -> Result) -> Result? {

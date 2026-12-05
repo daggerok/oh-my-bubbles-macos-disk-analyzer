@@ -48,7 +48,8 @@ public final class BulkDirectoryReader {
     deinit { buffer.deallocate() }
 
     /// Appends every entry of the directory at `path` to `batch`. Returns 0 or the errno that stopped it
-    public func read(path: String, into batch: inout DirectoryBatch) -> Int32 {
+    /// - stop: asked before every piece of a big folder; true ends the read with ECANCELED
+    public func read(path: String, into batch: inout DirectoryBatch, stop: (() -> Bool)? = nil) -> Int32 {
         // O_NOFOLLOW: a symbolic link that replaced a folder is never followed
         let descriptor = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard descriptor >= 0 else { return errno }
@@ -67,7 +68,11 @@ public final class BulkDirectoryReader {
             options |= Self.optExtended
         }
 
+        var pieces = 0
         while true {
+            // the first piece is free: most folders are one piece
+            if pieces > 0, let stop, stop() { return ECANCELED }
+            pieces += 1
             let count = getattrlistbulk(descriptor, &list, buffer, Self.bufferSize, options)
             if count < 0 {
                 if errno == EINTR { continue }

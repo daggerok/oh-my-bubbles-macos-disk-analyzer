@@ -51,6 +51,8 @@ public final class ScanEngine: @unchecked Sendable {
     private var running = 0
     private var onFinish: (@Sendable (Bool) -> Void)?
     private var reading: [String] = []
+    /// How many of the threads may read right now; the rest wait. Lowered while the Mac is busy, hot or short of memory
+    private var allowed = Int.max
 
     public init(options: Options) {
         self.options = options
@@ -78,10 +80,19 @@ public final class ScanEngine: @unchecked Sendable {
         for index in 0..<max(options.threads, 1) {
             let thread = Thread { [self] in work(index) }
             thread.name = "scan-\(index)"
-            thread.qualityOfService = .userInitiated
+            // a scan is a long job next to whatever else the Mac does: it never runs at the priority of a click
+            thread.qualityOfService = .utility
             thread.stackSize = 1 << 20
             thread.start()
         }
+    }
+
+    /// Lets `count` threads read (at least one); takes effect when a thread asks for its next folder
+    public func allow(threads count: Int) {
+        condition.lock()
+        allowed = max(count, 1)
+        condition.broadcast()
+        condition.unlock()
     }
 
     public func cancel() {
@@ -117,12 +128,23 @@ public final class ScanEngine: @unchecked Sendable {
     /// A copy of the finished tree (for the cache)
     public func snapshot() -> FileTree { builder.withLock { $0.tree } }
 
+    private var isStopped: Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return stopped
+    }
+
     private func next(_ thread: Int) -> (node: UInt32, path: String)? {
         condition.lock()
         defer { condition.unlock() }
         reading[thread] = ""
         while true {
             if stopped { return nil }
+            // a thread above the allowed number steps aside; it is woken when the number changes or the scan ends
+            if thread >= allowed, !(pending.isEmpty && active == 0) {
+                condition.wait()
+                continue
+            }
             if let task = pending.popLast() {
                 active += 1
                 reading[thread] = task.path
@@ -143,7 +165,15 @@ public final class ScanEngine: @unchecked Sendable {
         while let task = next(thread) {
             batch.removeAll()
             found.removeAll(keepingCapacity: true)
-            let error = reader.read(path: task.path, into: &batch)
+            // Stop and Quit do not wait for a folder of a million files to end: asked between the pieces of a folder
+            let error = reader.read(path: task.path, into: &batch) { [self] in isStopped }
+            if error == ECANCELED {
+                condition.lock()
+                active -= 1
+                condition.broadcast()
+                condition.unlock()
+                continue
+            }
             let descents: [TreeBuilder.Descent] = builder.withLock { builder in
                 if error != 0, batch.entries.isEmpty {
                     builder.fail(directory: task.node)
@@ -165,7 +195,8 @@ public final class ScanEngine: @unchecked Sendable {
             condition.lock()
             pending.append(contentsOf: found)
             active -= 1
-            if found.count > 1 { condition.broadcast() } else { condition.signal() }
+            // with a thread limit a single wake-up could land on a thread that may not read: all are woken
+            if found.count > 1 || allowed < options.threads { condition.broadcast() } else { condition.signal() }
             if pending.isEmpty, active == 0 { condition.broadcast() }
             condition.unlock()
         }

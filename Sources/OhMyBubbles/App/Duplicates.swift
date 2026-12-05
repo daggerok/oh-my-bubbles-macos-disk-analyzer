@@ -9,6 +9,11 @@ extension AppState {
     func findDuplicates(force: Bool = false) {
         guard looksForDuplicates, options.demo == nil || options.demo == "duplicates", !options.smoke else { return }
         guard force || Date().timeIntervalSince(lastDuplicateRun) > 600 else { return }
+        // the Mac is busy, hot or short of memory: the search waits and starts by itself when that is over
+        guard resourcePlan.duplicates else {
+            duplicatesHeld = true
+            return
+        }
         guard let tree = readTree({ $0 }) else { return }
         pauseDuplicates()
         lastDuplicateRun = Date()
@@ -21,7 +26,7 @@ extension AppState {
         let keeps = isBootDisk
         duplicateProgress = DuplicateScanner.Progress()
         Task {
-            let result = await Task.detached(priority: .utility) { () -> [DuplicateGroup]? in
+            let result = await Task.detached(priority: .background) { () -> [DuplicateGroup]? in
                 let candidates = DuplicateFinder.candidates(in: tree) { token.withLock { $0 } }
                 let cache = keeps ? store.loadHashes(volumeUUID: uuid) : HashCache()
                 let found = DuplicateScanner.run(root: root, candidates: candidates, cache: cache, cancelled: token) { progress in

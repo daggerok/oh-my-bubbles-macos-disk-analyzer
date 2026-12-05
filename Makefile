@@ -1,7 +1,7 @@
 # Works from any folder: make -C <repo> run
 ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
-.PHONY: build test app install run smoke icon uninstall clean
+.PHONY: build test app install run smoke memcheck icon uninstall clean
 
 build:
 	cd "$(ROOT)" && swift build
@@ -20,6 +20,10 @@ run: install
 
 smoke:
 	"$(ROOT)/scripts/smoke.sh"
+
+# the app on a made-up big folder: fails when its memory peak or the time of a quit during a scan is over the limit
+memcheck:
+	"$(ROOT)/scripts/memcheck.sh"
 
 # draws Resources/AppIcon.icns again (only after a change of scripts/make-icon.swift)
 icon:

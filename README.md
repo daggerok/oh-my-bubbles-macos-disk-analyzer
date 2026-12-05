@@ -107,7 +107,27 @@ Cmd-, opens them. Every choice works at once and is remembered
   per level, open at the folder you were in
 - Scanning: scanner threads, follow changes on the disk, look for duplicates, limited mode (never asks for Full Disk Access)
 - Removal: to the Trash or away for good, preselect safe items in Suggestions
-- Advanced: clear the cache of the last scan, show the removal log in Finder
+- Advanced: show what the app itself uses, the memory limit of the app, clear the cache of the last scan, show the
+  removal log in Finder
+
+## Resources: what the app itself takes
+
+The app is a guest on your Mac: it never takes everything and it watches itself
+
+- The small readout at the right end of the bottom line shows the memory and the processor the app uses right now,
+  the same numbers as Activity Monitor. Click it for more: processor time, threads, how much was read from the disk.
+  The thread panel shows the same while a scan runs. Settings -> Advanced hides the readout
+- Memory: the app keeps under its own limit, 1.5 GB unless you pick another one in Settings -> Advanced (1 to 4 GB).
+  A scan of 8 million files takes about 0.4 GB. Close to the limit (80%) the readout turns amber: the app drops lists
+  it can make again, pauses the duplicate search and reads with half the threads. At the limit it turns red: the app
+  stops the scan and says so in the bottom line
+- Processor: a scan uses half of the fast cores of the Mac (4 of 8 on the Mac it was built on), at a priority below
+  everything you do yourself. The duplicate search uses two readers at the lowest priority
+- It steps back by itself, and the bottom line says why: other apps are busy, the Mac is hot, the Mac is short of
+  memory, Low Power Mode is on, or the app is in the background (half the threads; with the window hidden or
+  minimized nothing is drawn either)
+- Stop and Quit work at once: Cmd-Q during a scan ends the app in a fraction of a second. Nothing is lost: the next
+  launch reads only what changed since the last saved picture
 
 ## Select many things
 
@@ -156,7 +176,7 @@ Cmd-, opens them. Every choice works at once and is remembered
 
 ## Status
 
-Release 1.3 "Duplicates": everything above
+Release 1.3.2: everything above
 
 | Release | What you get |
 |---|---|
@@ -171,6 +191,7 @@ make test     # swift test
 make app      # dist/Oh my Bubbles.app, signed with your Apple Development identity when there is one
 make run      # app + install to ~/Applications + launcher ~/.local/bin/ohmybubbles + open
 make smoke    # the app scans a made-up folder, draws a frame, removes and puts back one item there
+make memcheck # the app on a made-up big folder: fails over 300 MB of memory or a quit longer than 0.5 s
 make icon     # draws the app icon again from scripts/make-icon.swift
 ```
 

@@ -104,12 +104,17 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     private static let ghostBit: UInt64 = 1 << 62
     private let epoch = CACurrentMediaTime()
 
+    /// The window is hidden, minimized or fully covered: no frame is drawn until it can be seen again
+    var nobodyLooks = false {
+        didSet { if nobodyLooks != oldValue { updatePace() } }
+    }
+
     /// Runs frames while something moves: full rate for a zoom or a morph, a slow breath for the pulse of
     /// folders still being scanned, nothing at all otherwise
     private func updatePace() {
         let breathing = hasPulse && !reduceMotion
         metalView.preferredFramesPerSecond = animationLength > 0 ? 120 : 30
-        metalView.isPaused = animationLength <= 0 && !breathing && !hoverMoving
+        metalView.isPaused = nobodyLooks || (animationLength <= 0 && !breathing && !hoverMoving)
         if metalView.isPaused { metalView.needsDisplay = true }
     }
 

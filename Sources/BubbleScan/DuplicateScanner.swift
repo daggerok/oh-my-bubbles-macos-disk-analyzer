@@ -6,9 +6,45 @@ import Foundation
 public enum FileHasher {
     private static let chunk = 1 << 20
 
-    /// The next piece of a file: empty at its end, nil when reading failed
-    private static func piece(_ handle: FileHandle, _ count: Int) -> Data? {
-        do { return try handle.read(upToCount: count) ?? Data() } catch { return nil }
+    /// A file open for reading with plain `read` into one buffer that is used again for every piece. Nothing of
+    /// Foundation is in the loop: `FileHandle.read(upToCount:)` hands out autoreleased data, and on a worker thread
+    /// those pieces pile up until the whole file (and the next one) sits in memory - 86 GB once on the owner's Mac
+    final class Reader {
+        private let descriptor: Int32
+        private let buffer: UnsafeMutableRawBufferPointer
+
+        init?(path: String, capacity: Int) {
+            descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            guard descriptor >= 0 else { return nil }
+            // straight from the disk: hundreds of GB of other people's files do not push everything else out of
+            // the file cache of the system
+            _ = fcntl(descriptor, F_NOCACHE, 1)
+            buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: max(capacity, 1), alignment: 16384)
+        }
+
+        deinit {
+            close(descriptor)
+            buffer.deallocate()
+        }
+
+        /// The next piece of at most `count` bytes (never more than the buffer): empty at the end of the file, nil
+        /// when reading failed. Valid until the next call
+        func piece(_ count: Int) -> UnsafeRawBufferPointer? {
+            let wanted = min(count, buffer.count)
+            var filled = 0
+            while filled < wanted {
+                let got = read(descriptor, buffer.baseAddress! + filled, wanted - filled)
+                if got < 0 {
+                    if errno == EINTR { continue }
+                    return nil
+                }
+                if got == 0 { break }
+                filled += got
+            }
+            return UnsafeRawBufferPointer(rebasing: buffer[0 ..< filled])
+        }
+
+        func seek(to offset: Int64) -> Bool { lseek(descriptor, off_t(offset), SEEK_SET) >= 0 }
     }
 
     /// The same number for hard links of one file and for APFS clones of one data stream; nil when the file is
@@ -42,42 +78,38 @@ public enum FileHasher {
 
     /// SHA-256 of the first and the last 64 KB
     public static func partial(path: String, size: Int64) -> String? {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
-        defer { try? handle.close() }
-        var hash = SHA256()
         let part = DuplicateFinder.partialBytes
-        guard let head = piece(handle, part) else { return nil }
-        hash.update(data: head)
+        guard let reader = Reader(path: path, capacity: part) else { return nil }
+        var hash = SHA256()
+        guard let head = reader.piece(part) else { return nil }
+        hash.update(bufferPointer: head)
         if size > Int64(part) {
-            guard (try? handle.seek(toOffset: UInt64(max(size - Int64(part), Int64(part))))) != nil, let tail = piece(handle, part) else { return nil }
-            hash.update(data: tail)
+            guard reader.seek(to: max(size - Int64(part), Int64(part))), let tail = reader.piece(part) else { return nil }
+            hash.update(bufferPointer: tail)
         }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// SHA-256 of the whole file, read in pieces; nil when it cannot be read or the search was stopped
+    /// SHA-256 of the whole file, read in pieces of 1 MB into one buffer; nil when it cannot be read or the search
+    /// was stopped. Memory: one buffer, whatever the size of the file
     public static func full(path: String, cancelled: () -> Bool = { false }) -> String? {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
-        defer { try? handle.close() }
+        guard let reader = Reader(path: path, capacity: chunk) else { return nil }
         var hash = SHA256()
         while true {
             if cancelled() { return nil }
-            guard let next = piece(handle, chunk) else { return nil }
+            guard let next = reader.piece(chunk) else { return nil }
             if next.isEmpty { break }
-            hash.update(data: next)
+            hash.update(bufferPointer: next)
         }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     public static func sameBytes(_ first: String, _ second: String) -> Bool {
-        guard let a = FileHandle(forReadingAtPath: first), let b = FileHandle(forReadingAtPath: second) else { return false }
-        defer {
-            try? a.close()
-            try? b.close()
-        }
+        guard let a = Reader(path: first, capacity: chunk), let b = Reader(path: second, capacity: chunk) else { return false }
         while true {
-            guard let left = piece(a, chunk), let right = piece(b, chunk), left == right else { return false }
+            guard let left = a.piece(chunk), let right = b.piece(chunk), left.count == right.count else { return false }
             if left.isEmpty { return true }
+            if memcmp(left.baseAddress!, right.baseAddress!, left.count) != 0 { return false }
         }
     }
 }
@@ -92,7 +124,7 @@ public enum DuplicateScanner {
     }
 
     public static func run(
-        root: String, candidates: [[DuplicateFile]], cache: HashCache, cancelled: Locked<Bool>,
+        root: String, candidates: [[DuplicateFile]], cache: HashCache, cancelled: Locked<Bool>, workers: Int = 2,
         progress: @escaping @Sendable (Progress) -> Void
     ) -> (groups: [DuplicateGroup], cache: HashCache)? {
         let stopped: @Sendable () -> Bool = { cancelled.withLock { $0 } }
@@ -103,13 +135,22 @@ public enum DuplicateScanner {
                 $0 = Progress()
                 $0.total = files.count
             }
-            DispatchQueue.concurrentPerform(iterations: files.count) { index in
-                if !stopped() { body(files[index], PathDisplay.join(root, files[index].path)) }
-                let now = counter.withLock { state -> Progress in
-                    state.done += 1
-                    return state
+            // a few readers, not one per core: the search is a background job and the disk is one
+            let next = Locked(0)
+            DispatchQueue.concurrentPerform(iterations: min(workers, files.count)) { _ in
+                while true {
+                    let index = next.withLock { value -> Int in
+                        value += 1
+                        return value - 1
+                    }
+                    guard index < files.count else { return }
+                    if !stopped() { body(files[index], PathDisplay.join(root, files[index].path)) }
+                    let now = counter.withLock { state -> Progress in
+                        state.done += 1
+                        return state
+                    }
+                    if now.done % 16 == 0 || now.done == now.total { progress(now) }
                 }
-                if now.done % 16 == 0 || now.done == now.total { progress(now) }
             }
         }
 

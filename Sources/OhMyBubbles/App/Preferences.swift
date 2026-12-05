@@ -106,7 +106,22 @@ enum Preferences {
         set { write(newValue, forKey: "showsActivity") }
     }
 
-    /// 0 means "one per performance core"
+    /// The most memory the app lets itself take, bytes (Settings -> Advanced)
+    static var memoryBudget: Int64 {
+        get {
+            let stored = Int64(store.integer(forKey: "memoryBudget"))
+            return ResourcePolicy.budgets.contains(stored) ? stored : ResourcePolicy.defaultBudget
+        }
+        set { write(Int(newValue), forKey: "memoryBudget") }
+    }
+
+    /// The small readout of what the app itself uses, in the status line
+    static var showsUsage: Bool {
+        get { store.object(forKey: "showsUsage") == nil ? true : store.bool(forKey: "showsUsage") }
+        set { write(newValue, forKey: "showsUsage") }
+    }
+
+    /// 0 means "half of the performance cores"
     static var threads: Int {
         get { store.integer(forKey: "threads") }
         set { write(newValue, forKey: "threads") }
@@ -127,12 +142,15 @@ enum Preferences {
         set { write(try? JSONEncoder().encode(newValue), forKey: "lastLocation") }
     }
 
-    static var effectiveThreads: Int { threads > 0 ? min(threads, 32) : effectiveThreadsWhenAutomatic }
+    static var effectiveThreads: Int { ResourcePolicy.threads(chosen: threads, performanceCores: performanceCores) }
 
-    static var effectiveThreadsWhenAutomatic: Int {
+    static var effectiveThreadsWhenAutomatic: Int { ResourcePolicy.defaultThreads(performanceCores: performanceCores) }
+
+    /// The fast cores of this Mac. Half of them scan by default: the other half and the efficiency cores stay for
+    /// everything else (docs/benchmarks.md, section 4)
+    static var performanceCores: Int {
         var cores: Int32 = 0
         var size = MemoryLayout<Int32>.size
-        // performance cores; 12 threads measured slower than 8 on a 12 core Mac (docs/benchmarks.md)
         if sysctlbyname("hw.perflevel0.physicalcpu", &cores, &size, nil, 0) == 0, cores > 0 { return Int(cores) }
         return max(ProcessInfo.processInfo.activeProcessorCount / 2, 2)
     }
@@ -168,6 +186,11 @@ struct LaunchOptions {
     var freeze: Double?
     /// The remover logs what it would do and touches nothing
     var dryRun = false
+    /// Quits by itself this many seconds after the launch, the way Cmd-Q does, and prints how long the quit took
+    /// (the check of "quit at once")
+    var quitAfter: Double?
+    /// A memory limit of the app in MB for this run only, to see what it does at the limit without filling the memory
+    var memoryLimitMB: Int?
     /// A made-up Trash folder instead of the real one (checks of the app on a made-up folder)
     var trashRoot: String?
     /// Opens one piece of the removal UI right after the scan, as a dry run: dialog1, dialog2, toast, info, fit (the Fit to Bubble command).
@@ -196,6 +219,8 @@ struct LaunchOptions {
             case "--slow": options.slow = max(Double(value() ?? "") ?? 1, 0.1)
             case "--freeze": options.freeze = Double(value() ?? "").map { min(max($0, 0), 1) }
             case "--dry-run": options.dryRun = true
+            case "--quit-after": options.quitAfter = Double(value() ?? "")
+            case "--memory-limit-mb": options.memoryLimitMB = Int(value() ?? "")
             case "--trash-root": options.trashRoot = value().map(absolute)
             case "--demo":
                 options.demo = value()

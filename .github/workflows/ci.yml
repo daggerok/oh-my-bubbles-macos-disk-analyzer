@@ -21,3 +21,5 @@ jobs:
         run: SIGN_IDENTITY=- make app
       - name: ui smoke (skips itself without a window or a Metal device)
         run: make smoke
+      - name: memory and quit check (skips itself without a window)
+        run: make memcheck

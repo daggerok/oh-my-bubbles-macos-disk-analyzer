@@ -152,3 +152,21 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
   /Applications, /opt and /usr/local: only macOS reads it, normal) and `yours` (a real problem). Only `yours` is
   counted in the status line; `UnreadableList` shows every entry grouped by parent
 
+## Resources of the app itself (1.3.2, R24 and R25)
+
+- `ProcessUsage.now()` reads the app's own memory (phys_footprint), processor time, threads, disk reads and energy
+  from `proc_pid_rusage` and `proc_pidinfo`; `SystemLoad` reads how busy all cores are. No rights needed
+- `ResourcePolicy.plan` (pure, tested) turns those numbers, the memory limit, the memory pressure and heat of the
+  Mac, Low Power Mode and "a window can be seen" into a plan: scanner threads, may the duplicate search run, drop
+  lists, stop the work, and the reason for the status line
+- `AppState.checkResources` (Resources.swift) runs once a second and on every memory pressure event of macOS and
+  follows the plan: `ScanEngine.allow(threads:)`, `pauseDuplicates`, `shedCaches`, `stopWork(for:)`, no frames while
+  nobody looks (`BubbleCanvasView.nobodyLooks`)
+- Scanner threads run at utility priority, half of the fast cores by default; a number from Settings is capped at
+  the fast cores. The duplicate search: 2 readers at background priority, one reused buffer per file
+- Stop and Quit: `ScanEngine.cancel` is seen between the pieces of a big folder; `stopEverythingForQuit` cancels
+  the scan, the search and the follow and writes nothing
+- `FileTree.graft` leftovers: `ResourcePolicy.compactionDue` tidies the tree at the end of a round
+- Checks: `make memcheck`; `--quit-after <s>`, `--memory-limit-mb <n>`, `--demo usage --out <path>` (the readout
+  drawn into files without a screen)
+

@@ -451,3 +451,27 @@
 "%lld system folders only macOS can read|one" = "%lld системная папка, которую читает только macOS";
 "%lld system folders only macOS can read|few" = "%lld системные папки, которые читает только macOS";
 "%lld system folders only macOS can read|many" = "%lld системных папок, которые читает только macOS";
+
+/* What the app itself uses, and how it holds back */
+"Stopped: the app reached its memory limit of %@" = "Остановлено: достигнут лимит памяти приложения %@";
+"Stopped: the Mac is out of memory" = "Остановлено: на Mac закончилась память";
+"Slowed down: close to the memory limit of %@" = "Замедлено: близко к лимиту памяти %@";
+"Slowed down: the Mac is short of memory" = "Замедлено: на Mac мало памяти";
+"Slowed down: the Mac is hot" = "Замедлено: Mac нагрелся";
+"Slowed down: other apps are busy" = "Замедлено: другие программы заняты работой";
+"Slowed down: Low Power Mode is on" = "Замедлено: включён режим энергосбережения";
+"Slowed down: the app is in the background" = "Замедлено: приложение в фоне";
+"Memory" = "Память";
+"%@ of %@" = "%@ из %@";
+"CPU now" = "Процессор сейчас";
+"CPU time" = "Время процессора";
+"Threads" = "Потоки";
+"Read from disk" = "Прочитано с диска";
+"Energy" = "Энергия";
+"%@ Wh" = "%@ Вт·ч";
+"What Oh my Bubbles itself uses: memory and processor. Click for more" = "Сколько берёт само приложение Oh my Bubbles: память и процессор. Нажмите, чтобы увидеть больше";
+"What the app itself uses" = "Сколько берёт само приложение";
+"The app keeps under its memory limit and steps back when the Mac is busy, hot or on Low Power Mode. The limit is in Settings -> Advanced" = "Приложение держится в своём лимите памяти и уступает, когда Mac занят, нагрелся или экономит энергию. Лимит задаётся в Настройки -> Дополнительно";
+"Show what the app itself uses" = "Показывать, сколько берёт само приложение";
+"Memory limit of the app" = "Лимит памяти приложения";
+"Memory and processor of the app in the status line. Close to the limit the app drops its lists, pauses the duplicate search and reads with fewer threads; at the limit it stops and says so. It also steps back when the Mac is busy, hot or on Low Power Mode" = "Память и процессор приложения в строке состояния. Близко к лимиту приложение сбрасывает свои списки, ставит поиск дубликатов на паузу и читает меньшим числом потоков; на лимите останавливается и говорит об этом. Оно также уступает, когда Mac занят, нагрелся или экономит энергию";

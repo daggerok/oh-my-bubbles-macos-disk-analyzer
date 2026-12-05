@@ -90,3 +90,62 @@ A level shows at most 250 bubbles plus previews (about 3 000 circles), so there 
   identical both times (bundle id plus the Apple Development certificate), and holds no hash of the binary
 - The owner turned Full Disk Access on once on 2026-12-04; the app was rebuilt and reopened several times after
   that and kept scanning Documents and Downloads without a question
+
+## 4. What the app itself takes (release 1.3.2, R24 and R25)
+
+On 2026-12-05 the owner's Mac (32 GB of memory, 8 fast and 4 efficiency cores) killed other apps to find memory:
+the system reports Oh my Bubbles as the largest process with 85.9 GB (5 631 636 pages of 16 KB) and 4 089 s
+of processor time. The cache of the whole disk is 24.8 MB, so the tree was never the problem
+
+### Root cause 1: the duplicate search kept every file it read
+
+`FileHasher` read files with `FileHandle.read(upToCount:)` in pieces of 1 MB. Every piece is an autoreleased
+object, and on the worker threads of the search nothing released them while files were being read: the memory of
+the app grew by the size of everything it hashed and did not come back. One reader per core (`concurrentPerform`)
+kept all cores busy on top of that
+
+| Measured (release build, `phys_footprint`) | Before (1.3.1) | After (1.3.2) |
+|---|---|---|
+| Two equal files of 3 GB, memory peak | 4 590 MB, 3 573 MB still held when idle | 93 MB |
+| `make memcheck`: 100 000 small files and two equal files of 400 MB, memory peak | 936 MB | 105 MB |
+| Readers of the duplicate search | one per core (12) | 2, lowest priority |
+
+The fix: plain `read` into one buffer that is used again (`FileHasher.Reader`), no Foundation in the loop, the
+file cache of the system bypassed (`F_NOCACHE`) so the search does not push other apps out of it
+
+### Root cause 2: the quit wrote the whole disk on the main thread
+
+On quit 1.3.1 tidied the tree and wrote the cache before it let go. Measured on a tree of 8 million entries
+(`BubbleBench scan ~ 4 standard cache`): tidying 0.74 s, writing 4.76 s, together 5.5 s of a frozen app
+
+| Measured | Before (1.3.1) | After (1.3.2) |
+|---|---|---|
+| Work on the main thread at quit, 8 million entries | 5.5 s | none |
+| Quit one second into a scan of /System (`make memcheck`) | not measured | 0.02 s |
+
+The fix: quit only tells every job to stop. The cache on disk is the last finished picture together with the file
+system event it is true up to; it is written after every scan and at most once a minute while the disk is followed
+(five minutes before), and the next launch reads what changed since
+
+### The scan as a neighbour
+
+Home folder of the owner, 7.98 million entries, 442 GB, warm file cache, the app with its window
+
+| Measured | Before (1.3.1) | After (1.3.2) |
+|---|---|---|
+| Scanner threads, priority | 8, user initiated | 4 (half of the fast cores), utility |
+| Processor of the app, average and peak (100% is one core) | 482%, 656% | 199%, 287% |
+| Time of the scan | 43.6 s | 61.8 s |
+| Memory peak | 429 MB | 391 MB |
+
+The scan takes 40% longer and leaves ten of the twelve cores to everything else
+
+### Guard rails
+
+- Memory limit of the app, 1.5 GB by default. Checked: a run with `--memory-limit-mb 220` on the home folder halved
+  the threads at 215 MB and stopped the scan at 250 MB with the reason in the status line; the memory stayed at 232 MB
+- Leftovers of folders read again (`FileTree.graft`) are tidied before they pass a quarter of the tree; before, the
+  tidy copy was thrown away whenever a new round had started meanwhile, so on a busy disk the tree could only grow.
+  The rule is tested; its effect over hours of following a busy disk was not measured
+- `make memcheck` fails above 300 MB of memory or 0.5 s of quit
+
