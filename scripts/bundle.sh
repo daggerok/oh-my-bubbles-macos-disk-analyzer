@@ -1,14 +1,14 @@
 #!/bin/sh
-# Release build -> dist/Oh my Bubble.app -> signed with the local Apple Development identity.
+# Release build -> dist/Oh my Bubbles.app -> signed with the local Apple Development identity.
 # A stable identity keeps the Full Disk Access grant across rebuilds; an ad-hoc signature (CI, or no identity) does not
 set -eu
 cd "$(dirname "$0")/.."
 
-APP="dist/Oh my Bubble.app"
+APP="dist/Oh my Bubbles.app"
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/OhMyBubble"
 
-rm -rf "dist/Oh my Bubble.app"
+rm -rf "dist/Oh my Bubbles.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/OhMyBubble"
 cp Resources/Info.plist "$APP/Contents/Info.plist"

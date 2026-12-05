@@ -98,9 +98,9 @@ struct AccessCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Label("Let Oh my Bubble see the whole disk", systemImage: "lock.open").font(.title3.bold())
+            Label("Let Oh my Bubbles see the whole disk", systemImage: "lock.open").font(.title3.bold())
             Text(state.card == .waiting
-                ? "Turn on the switch next to Oh my Bubble in Full Disk Access, then press Relaunch"
+                ? "Turn on the switch next to Oh my Bubbles in Full Disk Access, then press Relaunch"
                 : "Without Full Disk Access macOS hides Documents, Desktop, Mail, Photos and other folders, and the picture has holes. You turn it on once in System Settings, the app never asks again. Nothing leaves this Mac")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
