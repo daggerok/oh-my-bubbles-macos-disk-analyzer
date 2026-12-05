@@ -14,6 +14,8 @@ final class BubbleRenderer {
         var color: SIMD4<Float>
         var ring: SIMD4<Float>
         var params: SIMD4<Float>
+        /// x: how wavy the rim is, 0...1 (the water of a folder that opens)
+        var extra: SIMD4<Float> = .zero
     }
 
     struct Uniforms {

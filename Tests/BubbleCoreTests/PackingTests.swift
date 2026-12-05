@@ -256,3 +256,78 @@ private func overlaps(_ circles: [Circle]) -> Int {
         #expect(builder.tree.biggestChildren(of: 0, limit: 2).map(\.id) == [7, 6])
     }
 }
+
+/// A level below the disk spreads over the whole canvas rectangle (owner request R20)
+@Suite struct RectangleLayoutTests {
+    private func sizes(_ count: Int, seed: UInt64 = 7) -> [Int64] {
+        var state = seed
+        return (0..<count).map { _ in
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Int64(1 + (state >> 40) % 5000) * 1000
+        }
+    }
+
+    @Test(arguments: [1.0, 1.6, 2.4, 0.6])
+    func bubblesStayInsideTheRectangleAndDoNotOverlap(aspect: Double) {
+        let layout = LevelLayout.make(sizes: sizes(120), limit: 250, minRadius: 0, aspect: aspect)
+        let circles = layout.bubbles.map(\.circle)
+        #expect(circles.count == 120)
+        for circle in circles {
+            #expect(abs(circle.x) + circle.r <= aspect + 1e-6)
+            #expect(abs(circle.y) + circle.r <= 1 + 1e-6)
+        }
+        for first in circles.indices {
+            for second in circles.indices where second > first {
+                let dx = circles[first].x - circles[second].x, dy = circles[first].y - circles[second].y
+                #expect((dx * dx + dy * dy).squareRoot() >= circles[first].r + circles[second].r - 1e-6)
+            }
+        }
+    }
+
+    @Test(arguments: [1.0, 1.6, 2.4, 0.6])
+    func theClusterFillsTheRectangleInBothDirections(aspect: Double) {
+        let circles = LevelLayout.make(sizes: sizes(200), limit: 250, minRadius: 0, aspect: aspect).bubbles.map(\.circle)
+        let width = (circles.map { $0.x + $0.r }.max() ?? 0) - (circles.map { $0.x - $0.r }.min() ?? 0)
+        let height = (circles.map { $0.y + $0.r }.max() ?? 0) - (circles.map { $0.y - $0.r }.min() ?? 0)
+        // one direction touches both edges, the other comes close: the oval follows the shape of the window
+        #expect(max(width / (2 * aspect), height / 2) > 0.999)
+        #expect(min(width / (2 * aspect), height / 2) > 0.8)
+    }
+
+    @Test func theBiggestIsNearestToTheCenter() {
+        let all = sizes(80)
+        let layout = LevelLayout.make(sizes: all, limit: 250, minRadius: 0, aspect: 1.6)
+        let biggest = all.indices.max { all[$0] < all[$1] }!
+        let first = layout.bubbles.first { $0.index == biggest }!.circle
+        let distance = (first.x * first.x + first.y * first.y).squareRoot()
+        // its circle covers the centre or lies right next to it
+        #expect(distance < first.r * 1.5)
+        #expect(layout.bubbles.first?.index == biggest)
+    }
+
+    @Test func areasStayProportionalToSizes() {
+        let layout = LevelLayout.make(sizes: [400, 100, 100, 25], limit: 250, minRadius: 0, aspect: 2)
+        let radius = Dictionary(uniqueKeysWithValues: layout.bubbles.map { ($0.index, $0.circle.r) })
+        #expect(abs(radius[0]! / radius[1]! - 2) < 1e-9)
+        #expect(abs(radius[1]! / radius[3]! - 2) < 1e-9)
+    }
+
+    @Test func oneAndTwoItemsFit() {
+        let one = LevelLayout.make(sizes: [10], minRadius: 0, aspect: 1.6).bubbles
+        #expect(one.count == 1)
+        #expect(abs(one[0].circle.r - 1) < 1e-9)
+        let two = LevelLayout.make(sizes: [10, 10], minRadius: 0, aspect: 2).bubbles.map(\.circle)
+        #expect(two.count == 2)
+        #expect(abs(two[0].r - 1) < 1e-9)
+        #expect(LevelLayout.make(sizes: [], aspect: 1.6).bubbles.isEmpty)
+    }
+
+    @Test func smallItemsStillFoldIntoOneBubble() {
+        var all = sizes(40)
+        all.append(contentsOf: [Int64](repeating: 1, count: 300))
+        let layout = LevelLayout.make(sizes: all, limit: 250, minRadius: 0.012, aspect: 1.6)
+        #expect(layout.aggregate != nil)
+        #expect(layout.bubbles.count < 250)
+        #expect(layout.bubbles.allSatisfy { $0.circle.r >= 0.012 })
+    }
+}

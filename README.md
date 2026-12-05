@@ -27,9 +27,12 @@ protected folders then show as locked bubbles
 
 - The first bubble is your disk: used, total, available. Click it
 - Every bubble is a folder or a file, the bigger the more space it takes, the biggest sits in the middle. Click a
-  folder to go inside; the bubbles you saw inside it grow into the new picture
+  folder to go inside: it spreads like water over the whole window, breaks into drops, and the drops grow into
+  what is inside. Below the disk the bubbles use the whole window, not one circle
 - Back and forward: the arrows, the side buttons of the mouse, a two-finger swipe, Cmd-[ and Cmd-]. Up: Cmd-Up or
-  a click outside the big circle. The path on top is clickable
+  a click on the empty space between the bubbles. The path on top is clickable
+- The bubbles never change size when a panel or a message shows: those float over the picture. Only the size of
+  the window decides how big the bubbles are
 - Point at a bubble to see its name, path, size on disk, files inside, and notes
 - Click a file or an app: its card stays, with Show in Finder, Copy Path and Remove. An app or a library is one
   bubble; "Show Contents" on its card goes inside. A right click on any bubble gives the same actions

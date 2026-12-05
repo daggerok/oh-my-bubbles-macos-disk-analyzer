@@ -26,7 +26,8 @@ enum WindowFit {
         let side = side(on: window.screen)
         // everything of the window that is not canvas: title bar, toolbar, status line, an open panel
         let extraWidth = window.frame.width - canvas.bounds.width
-        let extraHeight = window.frame.height - canvas.bounds.height
+        // the canvas reaches under the status line, so that strip is not part of the square
+        let extraHeight = window.frame.height - (canvas.bounds.height - bottomBar)
         var frame = NSRect(x: 0, y: 0, width: side + extraWidth, height: side + extraHeight)
         frame.origin = CGPoint(x: window.frame.midX - frame.width / 2, y: window.frame.midY - frame.height / 2)
         if let visible = window.screen?.visibleFrame {

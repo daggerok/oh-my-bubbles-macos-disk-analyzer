@@ -63,7 +63,7 @@ final class AppState {
     /// The user pressed Stop: the picture on screen is partial or the old one
     private(set) var stopped = false
     /// True for 3 seconds after a scan ends ("Up to date")
-    private(set) var justFinished = false
+    var justFinished = false
     /// The panel with one row per scanner thread, opened by a click on the status line
     var showsActivity: Bool {
         didSet { Preferences.showsActivity = showsActivity }
@@ -117,10 +117,15 @@ final class AppState {
         // a scan of one folder never removes anything outside it
         remover.allowedRoot = options.root
         hasMetal = canvas.hasMetal
+        canvas.slow = options.slow
+        canvas.freeze = options.freeze
         canvas.actions = BubbleCanvasView.Actions(
             click: { [weak self] in self?.click($0, at: $1) },
             menu: { [weak self] in self?.showMenu($0, event: $1) },
-            clickOutside: { [weak self] in self?.goUp() },
+            clickOutside: { [weak self] in
+                guard let self else { return }
+                if pinned != nil { unpin() } else { goUp() }
+            },
             hover: { [weak self] in self?.hover($0, at: $1) },
             back: { [weak self] in self?.goBack() },
             forward: { [weak self] in self?.goForward() },
@@ -604,7 +609,7 @@ final class AppState {
             level.items = [item]
             level.folder = item
             scene.sprites = [Sprite(
-                id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: 0.86, fill: palette.containerFill, ring: palette.accent,
+                id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: Float(0.86 * min(canvas.levelAspect, 1)), fill: palette.containerFill, ring: palette.accent,
                 style: .gauge, gauge: Float(ByteFormat.fraction(volume.used, of: volume.total)), ringWidth: 13,
                 label: Sprite.Label(lines: [
                     volume.name, "\(ByteFormat.string(volume.used)) used of \(ByteFormat.string(volume.total))",
@@ -616,17 +621,18 @@ final class AppState {
             let built = readTree { tree in
                 LevelBuilder.build(
                     tree: tree, path: path, skip: skip, sort: sort, limit: bubbleLimit, radius: radius,
+                    aspect: Double(canvas.levelAspect),
                     detail: details[key], extra: path.isEmpty ? extras(scanned: tree.size[0]) : [])
             }
             guard let built else {
                 level = Level()
-                scene.sprites = [Sprite(id: LevelItem.rootID, layer: .container, x: 0, y: 0, r: 1, fill: palette.containerFill, ring: palette.containerRing, style: .container)]
+                scene.sprites = [anchor(LevelItem.rootID)]
                 break
             }
             if built.matched < path.count, !pictureIsComplete {
                 // the scan has not reached this folder yet: an empty circle until it does
                 level = Level()
-                scene.sprites = [Sprite(id: LevelItem.rootID, layer: .container, x: 0, y: 0, r: 1, fill: palette.containerFill, ring: palette.containerRing, style: .container)]
+                scene.sprites = [anchor(LevelItem.rootID)]
                 break
             }
             if built.matched < path.count {
@@ -641,10 +647,16 @@ final class AppState {
         canvas.show(scene, animated: animated)
     }
 
+    /// The folder on screen as an unseen circle that covers the canvas. Nothing is drawn for it (the breadcrumb
+    /// tells where you are); it is what the zoom holds on to: the clicked bubble grows into it, and shrinks back
+    private func anchor(_ id: UInt64) -> Sprite {
+        Sprite(
+            id: id, layer: .container, x: 0, y: 0, r: Float(max(canvas.levelAspect, 1)), fill: SIMD4(0, 0, 0, 0),
+            ring: SIMD4(0, 0, 0, 0), style: .container)
+    }
+
     private func sprites(for level: Level, palette: Palette, radius: Double) -> [Sprite] {
-        var result = [Sprite(
-            id: level.containerID, layer: .container, x: 0, y: 0, r: 1, fill: palette.containerFill,
-            ring: palette.containerRing, style: .container)]
+        var result = [anchor(level.containerID)]
         var previews: [Sprite] = []
         for (index, item) in level.items.enumerated() {
             let circle = level.circles[index]

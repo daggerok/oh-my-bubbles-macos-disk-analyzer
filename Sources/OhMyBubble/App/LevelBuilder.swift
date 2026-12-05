@@ -30,9 +30,10 @@ enum LevelBuilder {
 
     /// - detail: the small files of this folder listed on demand; nil while only their total is known
     /// - extra: made-up top-level items (system volume, hidden space)
-    /// - radius: the level circle in points, it decides what is too small to draw
+    /// - radius: points per layout unit (half the height of the canvas area), it decides what is too small to draw
+    /// - aspect: width over height of the canvas area the bubbles spread over
     static func build(
-        tree: FileTree, path: [String], skip: Int, sort: SortMode, limit: Int, radius: Double,
+        tree: FileTree, path: [String], skip: Int, sort: SortMode, limit: Int, radius: Double, aspect: Double,
         detail: [LevelItem]?, extra: [LevelItem]
     ) -> Level {
         var level = Level()
@@ -58,7 +59,7 @@ enum LevelBuilder {
         let minRadius = min(6 / max(radius, 1), 0.2)
         let layout = LevelLayout.make(
             sizes: page.map(\.size), order: sort.order(page), limit: limit, minRadius: minRadius,
-            extraFoldedSize: unlisted?.size ?? 0, hasExtraFolded: unlisted != nil)
+            extraFoldedSize: unlisted?.size ?? 0, hasExtraFolded: unlisted != nil, aspect: aspect)
         level.items = layout.bubbles.map { page[$0.index] }
         level.circles = layout.bubbles.map(\.circle)
         level.shown = layout.bubbles.count
