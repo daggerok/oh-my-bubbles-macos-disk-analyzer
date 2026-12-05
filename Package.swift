@@ -11,6 +11,9 @@ let package = Package(
         .target(name: "BubbleScan", dependencies: ["BubbleCore"]),
         // the app; no SwiftPM resources, scripts/bundle.sh copies Resources/ into the bundle
         .executableTarget(name: "OhMyBubble", dependencies: ["BubbleCore", "BubbleScan"]),
+        // milestone 0 measurements, see docs/benchmarks.md
+        .executableTarget(name: "BubbleBench", dependencies: ["BubbleCore", "BubbleScan"]),
         .testTarget(name: "BubbleCoreTests", dependencies: ["BubbleCore"]),
+        .testTarget(name: "BubbleScanTests", dependencies: ["BubbleCore", "BubbleScan"]),
     ]
 )
