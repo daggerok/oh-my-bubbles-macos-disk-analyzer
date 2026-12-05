@@ -1,0 +1,213 @@
+import BubbleCore
+import Foundation
+import Testing
+@testable import BubbleScan
+
+/// Everything here happens inside the fixture: the items, the made-up Trash folder and the log.
+/// The remover is told to refuse anything outside the fixture, so a mistake in a test cannot reach real files
+@Suite struct RemoverTests {
+    private func remover(_ fixture: Fixture) -> Remover {
+        var remover = Remover(
+            policy: ProtectionPolicy(home: fixture.path + "/home"), log: RemovalLog(folder: fixture.path + "/log"),
+            home: fixture.path + "/home")
+        remover.trashRoot = fixture.path + "/trash"
+        remover.allowedRoot = fixture.path
+        return remover
+    }
+
+    private func exists(_ path: String) -> Bool {
+        var status = stat()
+        return lstat(path, &status) == 0
+    }
+
+    private func inode(_ path: String) -> UInt64 {
+        var status = stat()
+        return lstat(path, &status) == 0 ? UInt64(status.st_ino) : 0
+    }
+
+    @Test func trashKeepsTheFullOriginalPathAndNothingElse() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/sub/old.bin", bytes: 4096)
+        try fixture.write("data/sub/keep.bin", bytes: 4096)
+        let path = fixture.path + "/data/sub/old.bin"
+        let remover = remover(fixture)
+        let outcomes = remover.remove([RemovalItem(path: path, fileID: inode(path), size: 4096)], mode: .trash)
+        #expect(outcomes.map(\.error) == [nil])
+        let target = fixture.path + "/trash" + path
+        #expect(outcomes[0].trash == target)
+        #expect(!exists(path))
+        #expect(exists(target))
+        #expect(exists(fixture.path + "/data/sub/keep.bin"))
+        // no metadata next to the item: its Trash folder holds exactly that one file
+        #expect(try FileManager.default.contentsOfDirectory(atPath: ProtectionPolicy.parent(of: target)) == ["old.bin"])
+        let records = remover.log.records()
+        #expect(records.count == 1)
+        #expect(records[0].original == path)
+        #expect(records[0].trash == target)
+        #expect(records[0].kind == .removed)
+    }
+
+    @Test func parentFoldersInTheTrashAreReused() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/a.bin", bytes: 100)
+        try fixture.write("data/b.bin", bytes: 100)
+        let remover = remover(fixture)
+        let first = remover.remove([RemovalItem(path: fixture.path + "/data/a.bin")], mode: .trash)
+        let second = remover.remove([RemovalItem(path: fixture.path + "/data/b.bin")], mode: .trash)
+        #expect(first[0].error == nil && second[0].error == nil)
+        let folder = fixture.path + "/trash" + fixture.path + "/data"
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder).sorted() == ["a.bin", "b.bin"])
+        #expect(remover.log.records()[1].createdFolders.isEmpty)
+    }
+
+    @Test func anExistingTargetIsRefusedNotOverwritten() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/a.bin", bytes: 100)
+        let path = fixture.path + "/data/a.bin"
+        let remover = remover(fixture)
+        #expect(remover.remove([RemovalItem(path: path)], mode: .trash)[0].error == nil)
+        try fixture.write("data/a.bin", bytes: 200)
+        let item = RemovalItem(path: path)
+        let target = fixture.path + "/trash" + path
+        #expect(remover.refusal(for: item, mode: .trash) == "Already in the Trash at \(target): empty the Trash or move it first")
+        #expect(remover.remove([item], mode: .trash)[0].error != nil)
+        #expect(exists(path))
+        #expect(try FileManager.default.attributesOfItem(atPath: target)[.size] as? Int == 100)
+        // the permanent way is still open
+        #expect(remover.refusal(for: item, mode: .permanent) == nil)
+    }
+
+    @Test func undoPutsTheLastRemovalBackFromTheLog() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/one/a.bin", bytes: 100)
+        try fixture.write("data/two/b.bin", bytes: 100)
+        try fixture.write("data/c.bin", bytes: 100)
+        let remover = remover(fixture)
+        #expect(!remover.canUndo)
+        _ = remover.remove([RemovalItem(path: fixture.path + "/data/c.bin")], mode: .trash)
+        _ = remover.remove(
+            [RemovalItem(path: fixture.path + "/data/one"), RemovalItem(path: fixture.path + "/data/two/b.bin")], mode: .trash)
+        #expect(!exists(fixture.path + "/data/one"))
+        #expect(remover.canUndo)
+        let undone = remover.undoLast()
+        #expect(undone.count == 2)
+        #expect(undone.allSatisfy { $0.error == nil })
+        #expect(exists(fixture.path + "/data/one/a.bin"))
+        #expect(exists(fixture.path + "/data/two/b.bin"))
+        // the folder this removal created in the Trash is gone, the one c.bin lies in stays
+        #expect(!exists(fixture.path + "/trash" + fixture.path + "/data/two"))
+        #expect(exists(fixture.path + "/trash" + fixture.path + "/data/c.bin"))
+        // the next undo reaches the removal before it
+        #expect(remover.canUndo)
+        #expect(remover.undoLast().map(\.error) == [nil])
+        #expect(exists(fixture.path + "/data/c.bin"))
+        #expect(!remover.canUndo)
+        #expect(!exists(fixture.path + "/trash" + fixture.path + "/data"))
+    }
+
+    @Test func undoRefusesWhenSomethingElseTookThePlace() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/a.bin", bytes: 100)
+        let path = fixture.path + "/data/a.bin"
+        let remover = remover(fixture)
+        _ = remover.remove([RemovalItem(path: path)], mode: .trash)
+        try fixture.write("data/a.bin", bytes: 7)
+        let undone = remover.undoLast()
+        #expect(undone[0].error == "Something else is at \(path) now")
+        #expect(exists(fixture.path + "/trash" + path))
+    }
+
+    @Test func permanentRemovalDeletesAndHasNoUndo() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/folder/a.bin", bytes: 100)
+        let remover = remover(fixture)
+        let outcomes = remover.remove([RemovalItem(path: fixture.path + "/data/folder")], mode: .permanent)
+        #expect(outcomes[0].error == nil)
+        #expect(outcomes[0].trash == nil)
+        #expect(!exists(fixture.path + "/data/folder"))
+        #expect(!exists(fixture.path + "/trash"))
+        #expect(!remover.canUndo)
+        #expect(remover.log.records().map(\.mode) == [.permanent])
+    }
+
+    @Test func blockedPathsAreRefused() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.folder("home/Library")
+        try fixture.write("home/Documents/x.txt", bytes: 10)
+        let remover = remover(fixture)
+        for path in ["/home", "/home/Library", "/home/Documents"] {
+            let item = RemovalItem(path: fixture.path + path, flags: .directory)
+            #expect(remover.refusal(for: item, mode: .trash) != nil, "\(path)")
+            #expect(remover.remove([item], mode: .permanent)[0].error != nil)
+            #expect(exists(fixture.path + path))
+        }
+        let restricted = RemovalItem(path: fixture.path + "/home/Documents/x.txt", flags: .restricted)
+        #expect(remover.remove([restricted], mode: .trash)[0].error == "Protected by macOS")
+        #expect(remover.log.records().isEmpty)
+    }
+
+    @Test func aChangedFileIdIsRefused() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/a.bin", bytes: 100)
+        let path = fixture.path + "/data/a.bin"
+        let scanned = inode(path)
+        try FileManager.default.removeItem(atPath: path)
+        try fixture.write("data/other.bin", bytes: 100)
+        try fixture.write("data/a.bin", bytes: 100)
+        #expect(inode(path) != scanned)
+        let remover = remover(fixture)
+        #expect(remover.remove([RemovalItem(path: path, fileID: scanned)], mode: .trash)[0].error == "Changed since the scan: scan again first")
+        #expect(remover.remove([RemovalItem(path: fixture.path + "/data/gone", fileID: 5)], mode: .trash)[0].error == "No longer there")
+        #expect(exists(path))
+    }
+
+    @Test func nothingOutsideTheAllowedFolderIsTouched() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let outside = try Fixture()
+        defer { outside.remove() }
+        try outside.write("victim.bin", bytes: 100)
+        let remover = remover(fixture)
+        let item = RemovalItem(path: outside.path + "/victim.bin")
+        #expect(remover.remove([item], mode: .trash)[0].error?.hasPrefix("Outside") == true)
+        #expect(remover.remove([item], mode: .permanent)[0].error?.hasPrefix("Outside") == true)
+        #expect(remover.remove([RemovalItem(path: fixture.path + "/../" + outside.root.lastPathComponent + "/victim.bin")], mode: .permanent)[0].error != nil)
+        #expect(exists(outside.path + "/victim.bin"))
+    }
+
+    @Test func dryRunLogsAndTouchesNothing() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/a.bin", bytes: 100)
+        let path = fixture.path + "/data/a.bin"
+        var remover = remover(fixture)
+        remover.dryRun = true
+        for mode in [RemovalMode.trash, .permanent] {
+            let outcomes = remover.remove([RemovalItem(path: path, size: 100)], mode: mode)
+            #expect(outcomes[0].error == nil)
+        }
+        #expect(exists(path))
+        #expect(!exists(fixture.path + "/trash"))
+        #expect(remover.log.records().map(\.kind) == [.dryRun, .dryRun])
+        #expect(!remover.canUndo)
+    }
+
+    @Test func aFolderThatCannotBeWrittenNeedsAdministratorRights() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("closed/a.bin", bytes: 100)
+        chmod(fixture.path + "/closed", 0o500)
+        let remover = remover(fixture)
+        #expect(remover.remove([RemovalItem(path: fixture.path + "/closed/a.bin")], mode: .trash)[0].error == "Needs administrator rights")
+        chmod(fixture.path + "/closed", 0o700)
+        #expect(exists(fixture.path + "/closed/a.bin"))
+    }
+}

@@ -1,0 +1,182 @@
+import Testing
+@testable import BubbleCore
+
+private let MB: Int64 = 1 << 20
+
+@Suite struct ProtectionPolicyTests {
+    let policy = ProtectionPolicy(home: "/Users/me", appPath: "/Users/me/Applications/Oh my Bubble.app")
+
+    @Test(arguments: [
+        "/", "/System", "/System/Library/Fonts", "/bin/ls", "/sbin", "/usr", "/usr/bin/swift", "/usr/local",
+        "/private", "/private/var", "/private/var/vm/swapfile0", "/System/Volumes/Preboot/x", "/System/Volumes/Data",
+        "/Applications", "/Library", "/Users", "/Users/me", "/Users/me/Library", "/Users/me/Desktop",
+        "/Users/me/Documents", "/Users/me/Downloads", "/.Spotlight-V100", "/.fseventsd",
+        "/Users/me/.Trash/old", "/Users/me/Applications/Oh my Bubble.app",
+        "/Users/me/Applications/Oh my Bubble.app/Contents/MacOS/OhMyBubble", "/Users/me/Applications",
+        "/System/Volumes/Data/Users/me/Library", "/System/Volumes/Data/Applications", "relative/path",
+        "/Users/me/Downloads/../Library", "/Users/me/./Downloads",
+    ])
+    func blocked(path: String) {
+        #expect(policy.verdict(path: path).isBlocked, "\(path)")
+    }
+
+    @Test(arguments: [
+        "/Users/me/Downloads/old", "/Users/me/Library/Caches/com.example/big.bin", "/usr/local/Cellar/thing",
+        "/Applications/Docker.app", "/private/var/folders/ab/cache", "/Users/me/project/node_modules",
+        "/System/Volumes/Data/Users/me/Downloads/old", "/Users/other/file", "/opt/homebrew", "/Library/Caches/x",
+    ])
+    func allowed(path: String) {
+        #expect(policy.verdict(path: path) == .allowed, "\(path)")
+    }
+
+    @Test(arguments: [
+        "/Users/me/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw",
+        "/Users/me/Pictures/Photos Library.photoslibrary", "/Users/me/project/.git",
+        "/Applications/Docker.app/Contents/Resources/big.bin", "/Users/me/Library/Caches",
+    ])
+    func warned(path: String) {
+        let verdict = policy.verdict(path: path)
+        #expect(!verdict.isBlocked && verdict != .allowed, "\(path)")
+    }
+
+    @Test func flagsAndStateBlock() {
+        let path = "/Users/me/Downloads/old"
+        #expect(policy.verdict(path: path, flags: .restricted).isBlocked)
+        #expect(policy.verdict(path: path, flags: .synthetic).isBlocked)
+        #expect(policy.verdict(path: path, flags: .aggregate).isBlocked)
+        #expect(policy.verdict(path: path, flags: [.directory, .mountPoint]).isBlocked)
+        #expect(policy.verdict(path: path, readOnlyVolume: true).isBlocked)
+        #expect(policy.verdict(path: path, flags: [.directory, .clone]) == .allowed)
+    }
+}
+
+@Suite struct TrashPathTests {
+    @Test func bootDiskKeepsTheFullOriginalPath() {
+        #expect(TrashPath.target(original: "/Users/x/Downloads/old", mount: "/", home: "/Users/x", uid: 501)
+            == "/Users/x/.Trash/Users/x/Downloads/old")
+        #expect(TrashPath.target(original: "/Users/x/Downloads/old", mount: "/System/Volumes/Data", home: "/Users/x", uid: 501)
+            == "/Users/x/.Trash/Users/x/Downloads/old")
+    }
+
+    @Test func otherVolumeKeepsThePathInsideTheVolume() {
+        #expect(TrashPath.target(original: "/Volumes/USB/films/a.mkv", mount: "/Volumes/USB", home: "/Users/x", uid: 501)
+            == "/Volumes/USB/.Trashes/501/films/a.mkv")
+    }
+
+    @Test func madeUpTrashFolderFollowsTheSameRule() {
+        #expect(TrashPath.target(original: "/a/b/c", trashRoot: "/t") == "/t/a/b/c")
+    }
+
+    @Test func parentsAreListedOutermostFirst() {
+        #expect(TrashPath.parents(of: "/t/a/b/c", below: "/t") == ["/t/a", "/t/a/b"])
+        #expect(TrashPath.parents(of: "/t/c", below: "/t") == [])
+        #expect(TrashPath.parents(of: "/elsewhere/c", below: "/t") == [])
+    }
+}
+
+@Suite struct TreeReplaceTests {
+    private func file(_ id: UInt64, _ size: Int64) -> RawEntry {
+        var entry = RawEntry()
+        entry.fileID = id
+        entry.linkID = id
+        entry.allocated = size
+        entry.logical = size
+        return entry
+    }
+
+    private func folder(_ id: UInt64) -> RawEntry {
+        var entry = RawEntry()
+        entry.kind = .directory
+        entry.fileID = id
+        return entry
+    }
+
+    private func batch(_ entries: [(String, RawEntry)]) -> DirectoryBatch {
+        var batch = DirectoryBatch()
+        for (name, entry) in entries { batch.append(entry, name: name) }
+        return batch
+    }
+
+    /// root: a/ (x 3 MB, deep/ (y 5 MB)), b/ (z 7 MB), top 2 MB
+    private func sample() -> FileTree {
+        var b = TreeBuilder(tree: FileTree(rootPath: "/root", rootName: "root"))
+        let top = b.commit(directory: 0, batch: batch([("a", folder(10)), ("b", folder(20)), ("top", file(1, 2 * MB))]))
+        let inA = b.commit(directory: top[0].node, batch: batch([("x", file(2, 3 * MB)), ("deep", folder(11))]))
+        _ = b.commit(directory: inA[0].node, batch: batch([("y", file(3, 5 * MB))]))
+        _ = b.commit(directory: top[1].node, batch: batch([("z", file(4, 7 * MB))]))
+        b.finish(at: 100)
+        return b.tree
+    }
+
+    private func check(_ tree: FileTree) {
+        // every folder is the sum of its children, and children are one range that points back at the parent
+        for node in 0..<UInt32(tree.count) where tree.flags(of: node).contains(.directory) {
+            var sum: Int64 = 0
+            for child in tree.children(of: node) {
+                #expect(tree.parent[Int(child)] == node)
+                sum += tree.size[Int(child)]
+            }
+            #expect(sum == tree.size[Int(node)], "\(tree.name(of: node))")
+        }
+    }
+
+    @Test func aFolderReadAgainReplacesItsSubtree() {
+        let tree = sample()
+        var again = TreeBuilder(tree: FileTree(rootPath: "/root/a", rootName: "a"))
+        _ = again.commit(directory: 0, batch: batch([("x", file(2, 3 * MB)), ("new", file(9, 4 * MB))]))
+        again.finish(at: 200)
+        let result = tree.replacing(tree.resolve(["a"]).node, with: again.tree)
+        #expect(result.size[0] == 16 * MB)
+        #expect(result.items[0] == 4)
+        let a = result.resolve(["a"])
+        #expect(a.matched == 1)
+        #expect(result.size[Int(a.node)] == 7 * MB)
+        #expect(result.fileID[Int(a.node)] == 10)
+        #expect(result.resolve(["a", "deep"]).matched == 1)
+        #expect(result.resolve(["a", "new"]).matched == 2)
+        #expect(result.resolve(["b", "z"]).matched == 2)
+        #expect(result.count == 7)
+        #expect(result.scannedAt == 100)
+        check(result)
+    }
+
+    @Test func aNodeThatWentAwayIsDropped() {
+        let tree = sample()
+        let result = tree.replacing(tree.resolve(["a", "deep"]).node, with: nil)
+        #expect(result.size[0] == 12 * MB)
+        #expect(result.items[0] == 3)
+        #expect(result.resolve(["a", "deep"]).matched == 1)
+        #expect(result.size[Int(result.resolve(["a"]).node)] == 3 * MB)
+        check(result)
+        let noFile = tree.replacing(tree.resolve(["top"]).node, with: nil)
+        #expect(noFile.size[0] == 15 * MB)
+        check(noFile)
+    }
+
+    @Test func theRootCanBeReadAgainButNotDropped() {
+        let tree = sample()
+        var again = TreeBuilder(tree: FileTree(rootPath: "/root", rootName: "root"))
+        _ = again.commit(directory: 0, batch: batch([("only", file(5, 9 * MB))]))
+        again.finish(at: 200)
+        let result = tree.replacing(0, with: again.tree)
+        #expect(result.size[0] == 9 * MB)
+        #expect(result.count == 2)
+        #expect(tree.replacing(0, with: nil) == tree)
+    }
+
+    @Test func unreadableFoldersAreCountedAgain() {
+        var b = TreeBuilder(tree: FileTree(rootPath: "/root", rootName: "root"))
+        let top = b.commit(directory: 0, batch: batch([("closed", folder(10)), ("open", folder(20))]))
+        b.fail(directory: top[0].node)
+        _ = b.commit(directory: top[1].node, batch: batch([]))
+        b.finish(at: 1)
+        #expect(b.tree.unreadableCount == 1)
+        var again = TreeBuilder(tree: FileTree(rootPath: "/root/closed", rootName: "closed"))
+        _ = again.commit(directory: 0, batch: batch([("f", file(1, 2 * MB))]))
+        again.finish(at: 2)
+        let result = b.tree.replacing(top[0].node, with: again.tree)
+        #expect(result.unreadableCount == 0)
+        #expect(!result.flags(of: result.resolve(["closed"]).node).contains(.unreadable))
+        #expect(result.size[0] == 2 * MB)
+    }
+}

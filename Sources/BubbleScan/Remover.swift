@@ -1,0 +1,182 @@
+import BubbleCore
+import Darwin
+import Foundation
+
+/// One thing to remove: where it is, and what the scan knew about it
+public struct RemovalItem: Sendable, Equatable {
+    /// Full path the way the user knows it (/Users/me/Downloads/old)
+    public var path: String
+    /// File id seen by the scan, 0 when unknown; a different file at the same path is never removed
+    public var fileID: UInt64
+    public var size: Int64
+    public var flags: NodeFlags
+
+    public init(path: String, fileID: UInt64 = 0, size: Int64 = 0, flags: NodeFlags = []) {
+        self.path = path
+        self.fileID = fileID
+        self.size = size
+        self.flags = flags
+    }
+}
+
+public struct RemovalOutcome: Sendable, Equatable {
+    public var path: String
+    public var size: Int64
+    public var trash: String?
+    /// nil when it went fine
+    public var error: String?
+}
+
+/// Moves things to the Trash under their full original path, or deletes them for good. Every path is checked again
+/// right before it is touched; anything the protection policy blocks is refused even if the UI let it through
+public struct Remover: Sendable {
+    public var policy: ProtectionPolicy
+    public var log: RemovalLog
+    public var home: String
+    public var uid: UInt32 = getuid()
+    /// A made-up Trash folder instead of the real one (tests, `--trash-root`)
+    public var trashRoot: String?
+    /// When set, nothing outside this folder is ever removed (tests, `--root`)
+    public var allowedRoot: String?
+    /// Log what would be done, touch nothing
+    public var dryRun = false
+
+    public init(policy: ProtectionPolicy, log: RemovalLog, home: String) {
+        self.policy = policy
+        self.log = log
+        self.home = home
+    }
+
+    /// Where `path` would land in the Trash, nil when its volume cannot be told
+    public func trashTarget(for path: String) -> String? {
+        if let trashRoot { return TrashPath.target(original: path, trashRoot: trashRoot) }
+        var info = statfs()
+        guard statfs(path, &info) == 0 else { return nil }
+        let mount = withUnsafeBytes(of: &info.f_mntonname) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+        return TrashPath.target(original: path, mount: mount, home: home, uid: uid)
+    }
+
+    private func trashFolder(for path: String) -> String? {
+        if let trashRoot { return trashRoot }
+        var info = statfs()
+        guard statfs(path, &info) == 0 else { return nil }
+        let mount = withUnsafeBytes(of: &info.f_mntonname) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+        return TrashPath.root(mount: mount, home: home, uid: uid)
+    }
+
+    /// Why this item will not be removed, nil when it can be. Asked by the second dialog and again by `remove`
+    public func refusal(for item: RemovalItem, mode: RemovalMode) -> String? {
+        let path = item.path
+        if let allowedRoot, !path.hasPrefix(allowedRoot + "/") { return "Outside \(allowedRoot): never removed in this mode" }
+        var info = statfs()
+        let readOnly = statfs(path, &info) == 0 && info.f_flags & UInt32(MNT_RDONLY) != 0
+        if case .blocked(let reason) = policy.verdict(path: path, flags: item.flags, readOnlyVolume: readOnly) { return reason }
+        var status = stat()
+        guard lstat(path, &status) == 0 else { return "No longer there" }
+        if item.fileID != 0, UInt64(status.st_ino) != item.fileID { return "Changed since the scan: scan again first" }
+        if access(ProtectionPolicy.parent(of: path), W_OK) != 0 { return "Needs administrator rights" }
+        guard mode == .trash else { return nil }
+        guard let target = trashTarget(for: path), let folder = trashFolder(for: path) else { return "No Trash for this volume" }
+        var existing = stat()
+        if lstat(target, &existing) == 0 { return "Already in the Trash at \(target): empty the Trash or move it first" }
+        // a rename never copies: the Trash folder must be on the same volume as the item
+        var probe = folder
+        while lstat(probe, &existing) != 0, probe.count > 1 { probe = ProtectionPolicy.parent(of: probe) }
+        if existing.st_dev != status.st_dev { return "The Trash is on another volume" }
+        return nil
+    }
+
+    /// Removes the items one by one and writes the log. Nothing is thrown: every item gets its own outcome
+    public func remove(_ items: [RemovalItem], mode: RemovalMode) -> [RemovalOutcome] {
+        let batch = UUID().uuidString
+        var outcomes: [RemovalOutcome] = []
+        var records: [RemovalRecord] = []
+        for item in items {
+            var outcome = RemovalOutcome(path: item.path, size: item.size, trash: nil, error: refusal(for: item, mode: mode))
+            var record = RemovalRecord(
+                date: Date(), batch: batch, kind: dryRun ? .dryRun : .removed, mode: mode, original: item.path, trash: nil,
+                size: item.size)
+            if outcome.error == nil {
+                if mode == .trash, let target = trashTarget(for: item.path), let folder = trashFolder(for: item.path) {
+                    outcome.trash = target
+                    record.trash = target
+                    if !dryRun { outcome.error = move(item.path, to: target, below: folder, created: &record.createdFolders) }
+                } else if !dryRun {
+                    do { try FileManager.default.removeItem(atPath: item.path) } catch {
+                        outcome.error = (error as NSError).localizedFailureReason ?? error.localizedDescription
+                    }
+                }
+            }
+            if outcome.error == nil { records.append(record) }
+            outcomes.append(outcome)
+        }
+        do { try log.append(records) } catch {
+            // without the log there is no undo: say so on every item that was moved
+            for index in outcomes.indices where outcomes[index].error == nil && !dryRun {
+                outcomes[index].error = "Removed, but the log could not be written: undo will not work"
+            }
+        }
+        return outcomes
+    }
+
+    private func move(_ path: String, to target: String, below folder: String, created: inout [String]) -> String? {
+        var status = stat()
+        for parent in [folder] + TrashPath.parents(of: target, below: folder) where lstat(parent, &status) != 0 {
+            guard mkdir(parent, 0o700) == 0 else {
+                let reason = String(cString: strerror(errno))
+                for made in created.reversed() { rmdir(made) }
+                created = []
+                return "Cannot create \(parent): \(reason)"
+            }
+            if parent != folder { created.append(parent) }
+        }
+        // never overwrites: fails when something appeared at the target meanwhile
+        guard renamex_np(path, target, UInt32(RENAME_EXCL)) == 0 else {
+            let reason = String(cString: strerror(errno))
+            for made in created.reversed() { rmdir(made) }
+            created = []
+            return reason
+        }
+        return nil
+    }
+
+    public var canUndo: Bool { !log.lastUndoable().isEmpty }
+
+    /// Puts the items of the last removal to the Trash back where they were
+    public func undoLast() -> [RemovalOutcome] {
+        let records = log.lastUndoable()
+        var outcomes: [RemovalOutcome] = []
+        var undone: [RemovalRecord] = []
+        for record in records.reversed() {
+            var outcome = RemovalOutcome(path: record.original, size: record.size, trash: record.trash, error: nil)
+            var status = stat()
+            if let allowedRoot, !record.original.hasPrefix(allowedRoot + "/") {
+                outcome.error = "Outside \(allowedRoot)"
+            } else if let trash = record.trash {
+                if lstat(record.original, &status) == 0 {
+                    outcome.error = "Something else is at \(record.original) now"
+                } else if lstat(trash, &status) != 0 {
+                    outcome.error = "No longer in the Trash"
+                } else {
+                    try? FileManager.default.createDirectory(
+                        atPath: ProtectionPolicy.parent(of: record.original), withIntermediateDirectories: true)
+                    if renamex_np(trash, record.original, UInt32(RENAME_EXCL)) != 0 {
+                        outcome.error = String(cString: strerror(errno))
+                    } else {
+                        // only the folders this removal created, and only when nothing else moved in
+                        for made in record.createdFolders.reversed() { rmdir(made) }
+                    }
+                }
+            } else {
+                outcome.error = "Deleted permanently"
+            }
+            var entry = record
+            entry.kind = .undone
+            entry.date = Date()
+            undone.append(entry)
+            outcomes.append(outcome)
+        }
+        try? log.append(undone)
+        return outcomes
+    }
+}
