@@ -15,13 +15,16 @@ public struct LevelLayout: Sendable, Equatable {
     public var foldedSize: Int64 = 0
     /// The "smaller items" bubble; nil when everything got its own
     public var aggregate: Circle?
+    /// True when the bubbles kept the places they were given (`anchors`); false for a packing from scratch
+    public var keptPlaces = false
 
     /// - order: indices in the order they should be placed (the first lands in the middle); nil means by size
     /// - extraFolded: something that is folded from the start (the small files of a folder that the tree holds
     ///   as one record)
     public static func make(
         sizes: [Int64], order: [Int]? = nil, limit: Int = 250, minRadius: Double = 0.012,
-        extraFoldedSize: Int64 = 0, hasExtraFolded: Bool = false, aspect: Double? = nil
+        extraFoldedSize: Int64 = 0, hasExtraFolded: Bool = false, aspect: Double? = nil,
+        anchors: [Circle?]? = nil, aggregateAnchor: Circle? = nil
     ) -> LevelLayout {
         /// Packs and brings the result to unit size; returns the circles and the size of 1 unit before scaling
         func fitted(_ radii: [Double]) -> (circles: [Circle], unit: Double) {
@@ -85,6 +88,85 @@ public struct LevelLayout: Sendable, Equatable {
             if tooSmall == 0 || shown <= 1 { break }
             shown = max(shown - tooSmall, 1)
         }
+        // a level that is already on screen (a scan is filling it in): every bubble stays where it was
+        if let anchors, let aspect {
+            var known = result.bubbles.map { anchors.indices.contains($0.index) ? anchors[$0.index] : nil }
+            var fresh = result.bubbles.map(\.circle)
+            if let merged = result.aggregate {
+                // the merged bubble is the last circle of the packing
+                fresh.append(merged)
+                known.append(aggregateAnchor)
+            }
+            if let settled = settle(fresh: fresh, anchors: known, aspect: aspect) {
+                result.bubbles = zip(result.bubbles, settled).map { Bubble(index: $0.index, circle: $1) }
+                if result.aggregate != nil { result.aggregate = settled.last }
+                result.keptPlaces = true
+            }
+        }
         return result
+    }
+
+    /// Keeps a picture still while its sizes change: every circle starts where it was (`anchors`; a new one where
+    /// a fresh packing puts it), takes its new radius, overlaps are pushed apart a little at a time, nothing leaves
+    /// the rectangle, and what still overlaps after that is solved by making all circles a little smaller.
+    /// The cluster is never packed again and never re-centred. nil when too little of the picture is known
+    /// (another folder) or nothing sensible comes out: then the fresh packing is used
+    public static func settle(fresh: [Circle], anchors: [Circle?], aspect: Double) -> [Circle]? {
+        let count = fresh.count
+        guard count == anchors.count, count > 0, count <= 600 else { return nil }
+        let known = anchors.compactMap { $0 }.count
+        guard known * 2 >= count else { return nil }
+        var x = [Double](repeating: 0, count: count), y = x
+        let r = fresh.map(\.r)
+        for index in 0..<count {
+            x[index] = anchors[index]?.x ?? fresh[index].x
+            y[index] = anchors[index]?.y ?? fresh[index].y
+        }
+        func clamp(_ index: Int) {
+            let reachX = max(aspect - r[index], 0), reachY = max(1 - r[index], 0)
+            x[index] = min(max(x[index], -reachX), reachX)
+            y[index] = min(max(y[index], -reachY), reachY)
+        }
+        for index in 0..<count { clamp(index) }
+        for _ in 0..<60 {
+            var moved = false
+            for first in 0..<count {
+                for second in (first + 1)..<count where second < count {
+                    var dx = x[second] - x[first], dy = y[second] - y[first]
+                    let reach = r[first] + r[second]
+                    var distance = (dx * dx + dy * dy).squareRoot()
+                    guard distance < reach * 0.999 else { continue }
+                    if distance < 1e-9 {
+                        // two circles on one spot: any fixed direction will do
+                        dx = 1e-3 * Double(1 + (first + second) % 3)
+                        dy = 1e-3 * Double(1 + first % 2)
+                        distance = (dx * dx + dy * dy).squareRoot()
+                    }
+                    // the smaller one gives way more
+                    let push = (reach - distance) / distance * 0.5
+                    let total = r[first] * r[first] + r[second] * r[second]
+                    let shareFirst = total > 0 ? r[second] * r[second] / total : 0.5
+                    x[first] -= dx * push * 2 * shareFirst
+                    y[first] -= dy * push * 2 * shareFirst
+                    x[second] += dx * push * 2 * (1 - shareFirst)
+                    y[second] += dy * push * 2 * (1 - shareFirst)
+                    moved = true
+                }
+            }
+            for index in 0..<count { clamp(index) }
+            if !moved { break }
+        }
+        // what is left of the overlaps: everything gets smaller by the same share, centres stay
+        var shrink = 1.0
+        for first in 0..<count {
+            for second in (first + 1)..<count where second < count {
+                let dx = x[second] - x[first], dy = y[second] - y[first]
+                let reach = r[first] + r[second]
+                let distance = (dx * dx + dy * dy).squareRoot()
+                if distance < reach, reach > 0 { shrink = min(shrink, distance / reach) }
+            }
+        }
+        guard shrink >= 0.55 else { return nil }
+        return (0..<count).map { Circle(x: x[$0], y: y[$0], r: r[$0] * shrink) }
     }
 }

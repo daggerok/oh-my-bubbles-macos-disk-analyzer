@@ -135,3 +135,20 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - The app side (`App/Duplicates.swift`) runs the search after a loud scan and at most every ten minutes during quiet
   rounds, and pauses it when a scan or a removal starts. The panel and the chip float over the canvas; "Select the
   others" only calls `selection.set`; twins get mark bit 32 in the bubble shader (a second thin edge)
+
+## Stable picture and status line (1.3.1)
+
+- `LevelLayout.make(anchors:)` keeps a level still while a scan fills it in: `settle` starts every circle where it is
+  on screen, gives it its new radius, pushes overlapping pairs apart (the smaller gives way more), keeps all inside
+  the canvas rectangle and shrinks the radii by the worst overlap left. When too much is new it returns nil and the
+  level is packed from scratch; `AppState.rebuild` lets that happen at most once a second, always animated
+- The camera moves only on navigation; a tick of the scan never recenters
+- The bottom line is an overlay of a fixed strip, so no text of it can widen the window layout (a long path used to
+  make the canvas wider than the window: the picture was cut at the sides and jumped with every path). The path
+  truncates in the middle, the numbers have a fixed size
+- `ScanRound` adds up the folders of one round of rescans (Cmd-R, the quiet rounds), so items, bytes and seconds
+  never fall back to zero; `StopRing` draws `ScanRound.fraction` and spins while it is unknown
+- `UnreadableFolders` splits what could not be read: `system` (outside the home folder, /Users, /Volumes,
+  /Applications, /opt and /usr/local: only macOS reads it, normal) and `yours` (a real problem). Only `yours` is
+  counted in the status line; `UnreadableList` shows every entry grouped by parent
+

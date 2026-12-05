@@ -150,3 +150,42 @@ private func node(_ tree: FileTree, _ path: String) -> UInt32? {
         #expect(volumes.allSatisfy { $0.used >= 0 })
     }
 }
+
+@Suite("The numbers of a round of rescans")
+struct ScanRoundTests {
+    @Test("folders read one after another add up: the counters never fall back to zero")
+    func sum() {
+        var done = ScanEngine.Progress()
+        done.entries = 1200
+        done.directories = 200
+        done.bytes = 5_000_000
+        done.unreadable = 1
+        var step = ScanEngine.Progress()
+        // the next folder has just started
+        #expect(ScanRound.sum(done, step).entries == 1200)
+        #expect(ScanRound.sum(done, step).bytes == 5_000_000)
+        step.entries = 30
+        step.directories = 3
+        step.bytes = 700
+        step.sawSharedSpace = true
+        let total = ScanRound.sum(done, step)
+        #expect(total.entries == 1230)
+        #expect(total.directories == 203)
+        #expect(total.files == 1027)
+        #expect(total.bytes == 5_000_700)
+        #expect(total.unreadable == 1)
+        #expect(total.sawSharedSpace)
+    }
+
+    @Test("the ring: bytes for a whole scan, folders done for a round, spinning while nothing is known")
+    func fraction() {
+        #expect(ScanRound.fraction(scanned: 0, expected: 0, scoped: false, stepsDone: 0, stepsLeft: 0) == nil)
+        #expect(ScanRound.fraction(scanned: 0, expected: 100, scoped: false, stepsDone: 0, stepsLeft: 0) == nil)
+        #expect(ScanRound.fraction(scanned: 50, expected: 100, scoped: false, stepsDone: 0, stepsLeft: 0) == 0.5)
+        #expect(ScanRound.fraction(scanned: 500, expected: 100, scoped: false, stepsDone: 0, stepsLeft: 0) == 0.99)
+        #expect(ScanRound.fraction(scanned: 5, expected: 0, scoped: true, stepsDone: 3, stepsLeft: 8) == 0.25)
+        #expect(ScanRound.fraction(scanned: 20, expected: 80, scoped: true, stepsDone: 0, stepsLeft: 0) == 0.25)
+        #expect(ScanRound.fraction(scanned: 20, expected: 0, scoped: true, stepsDone: 0, stepsLeft: 0) == nil)
+    }
+}
+

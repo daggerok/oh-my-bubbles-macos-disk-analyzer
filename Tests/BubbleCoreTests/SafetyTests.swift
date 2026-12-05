@@ -261,3 +261,30 @@ private let MB: Int64 = 1 << 20
         #expect(result.size[0] == 2 * MB)
     }
 }
+
+@Suite("Folders that could not be read")
+struct UnreadableFoldersTests {
+    @Test("what only macOS can read is normal, the user's own is a problem", arguments: [
+        ("/private/var/db/terminus", UnreadableFolders.Kind.system), ("/private/var/db/DumpPanic", .system), ("/Library/Application Support/com.apple.TCC", .system),
+        ("/System/Volumes/Preboot/x", .system), ("/private/etc/cups/certs", .system), ("/.Spotlight-V100", .system),
+        ("/Users/me/Documents/locked", .yours), ("/Users/me/Library/Mail", .yours), ("/Users/other/Desktop", .yours),
+        ("/Volumes/Backup/private", .yours), ("/Applications/Tool.app/Contents/x", .yours), ("/opt/homebrew/var/db", .yours), ("/usr/local/secret", .yours),
+    ])
+    func kinds(path: String, kind: UnreadableFolders.Kind) {
+        #expect(UnreadableFolders.kind(of: path, home: "/Users/me") == kind, "\(path)")
+    }
+
+    @Test("every entry is listed, grouped by parent, the biggest group first, filtered by a part of the path")
+    func groups() {
+        let paths = ["/private/var/db/a", "/private/var/db/b", "/private/var/db/c", "/private/var/root", "/Library/x/y"]
+        let groups = UnreadableFolders.groups(paths)
+        #expect(groups.map(\.parent) == ["/private/var/db", "/Library/x", "/private/var"])
+        #expect(groups[0].paths == ["/private/var/db/a", "/private/var/db/b", "/private/var/db/c"])
+        #expect(groups.reduce(0) { $0 + $1.paths.count } == paths.count)
+        #expect(UnreadableFolders.groups(paths, filter: "ROOT").map(\.paths) == [["/private/var/root"]])
+        let split = UnreadableFolders.split(paths + ["/Users/me/x"], home: "/Users/me")
+        #expect(split.yours == ["/Users/me/x"])
+        #expect(split.system.count == 5)
+    }
+}
+

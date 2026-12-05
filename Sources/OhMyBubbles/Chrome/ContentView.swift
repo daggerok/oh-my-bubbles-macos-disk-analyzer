@@ -89,7 +89,13 @@ struct ContentView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 Divider()
-                BottomBar(state: state)
+                // drawn over a strip of fixed size: whatever the line says, it can never make the window layout
+                // wider than the window (that used to push the canvas out of sight on both sides)
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .overlay { BottomBar(state: state) }
+                    .clipped()
                     .background(.bar)
             }
             .animation(.easeOut(duration: 0.2), value: state.showsActivity && (state.scanningLoud || state.justFinished))
@@ -230,42 +236,56 @@ struct BottomBar: View {
     @State private var showsUnreadable = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            // the status line: what is happening right now. A click opens the panel with every scanner thread
+        HStack(spacing: 8) {
+            if state.scanningLoud { StopRing(state: state) }
+            // the status line: what is happening right now. A click opens the panel with every scanner thread.
+            // Fixed parts are never cut: only the folder paths give way, in their middle
             Button {
                 state.showsActivity.toggle()
             } label: {
-                HStack(spacing: 8) {
-                    if state.scanningLoud { ProgressView().controlSize(.small) }
-                    Text(status).foregroundStyle(.secondary).lineLimit(1).fixedSize().layoutPriority(1)
+                HStack(spacing: 6) {
+                    Text(status).foregroundStyle(.secondary).lineLimit(1).fixedSize().layoutPriority(3)
                     if state.scanningLoud {
+                        if let again = state.scope {
+                            Text(state.shortPath(PathDisplay.join(state.rootPath, again)))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .layoutPriority(1)
+                        }
+                        Text(state.progressText).foregroundStyle(.secondary).lineLimit(1).fixedSize().layoutPriority(3)
                         Text(state.currentFolder)
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .frame(maxWidth: 280, alignment: .leading)
-                        Image(systemName: state.showsActivity ? "chevron.down" : "chevron.up").foregroundStyle(.tertiary)
+                            .frame(maxWidth: 240, alignment: .leading)
+                        Image(systemName: state.showsActivity ? "chevron.down" : "chevron.up").foregroundStyle(.tertiary).layoutPriority(3)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(state.scanningLoud ? tr("Show what every scanner thread is reading") : "")
-            if state.scanningLoud {
-                Button(tr("Stop")) { state.stopScan() }
-                    .controlSize(.small)
-                    .help(tr("Stop the scan and keep what was read"))
-            }
             if state.unreadableNow > 0 {
-                Button(tr("%@ folders unreadable", state.unreadableNow.formatted())) { showsUnreadable = true }
+                Button(trn("%lld folders could not be read", state.unreadableNow)) { showsUnreadable = true }
                     .buttonStyle(.link)
-                    .popover(isPresented: $showsUnreadable, arrowEdge: .top) { UnreadableList(state: state) }
+                    .fixedSize()
+                    .layoutPriority(3)
+            } else if state.unreadableSystem > 0, !state.scanningLoud {
+                Button { showsUnreadable = true } label: { Image(systemName: "lock.shield") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tertiary)
+                    .help(tr("Folders only macOS can read. This is normal"))
+                    .accessibilityLabel(tr("Folders only macOS can read. This is normal"))
             }
-            Spacer()
+            Spacer(minLength: 4)
             if state.location != .disk {
-                Text(summary).foregroundStyle(.secondary).lineLimit(1)
+                Text(summary).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head).layoutPriority(2)
             }
         }
+        .popover(isPresented: $showsUnreadable, arrowEdge: .top) { UnreadableList(state: state) }
+        // the check of this list by a picture: `--demo unreadable` opens it when the scan ends
+        .onChange(of: state.scanning) { _, scanning in if !scanning, state.options.demo == "unreadable" { showsUnreadable = true } }
         .font(.callout)
         .monospacedDigit()
         .padding(.horizontal, 12)
@@ -275,12 +295,10 @@ struct BottomBar: View {
     private var status: String {
         if state.card != .none { return tr("Waiting for your answer") }
         if state.catchingUp, let scanned = state.scannedAt { return tr("Showing scan from %@ · checking what changed...", ago(scanned)) }
-        if state.scanningLoud, let scope = state.scope {
-            return tr("Reading %@ again... %@", state.shortPath(PathDisplay.join(state.rootPath, scope)), state.progressText)
-        }
+        if state.scanningLoud, state.scope != nil { return tr("Reading again:") }
         if state.scanningLoud {
-            if let scanned = state.scannedAt { return tr("Showing scan from %@ · refreshing... %@", ago(scanned), state.progressText) }
-            return tr("Scanning... %@", state.progressText)
+            if let scanned = state.scannedAt { return tr("Showing scan from %@ · refreshing...", ago(scanned)) }
+            return tr("Scanning...")
         }
         if state.stopped {
             if let scanned = state.scannedAt { return tr("Refresh stopped · showing scan from %@", ago(scanned)) }
@@ -351,24 +369,5 @@ struct ActivityPanel: View {
             Text(name).foregroundStyle(.tertiary)
             Text(value.formatted()).foregroundStyle(.secondary)
         }
-    }
-}
-
-private struct UnreadableList: View {
-    let state: AppState
-    @State private var paths: [String] = []
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(state.limited ? tr("Could not be read: they need Full Disk Access or administrator rights") : tr("Could not be read: they need administrator rights"))
-                .font(.headline)
-            Text(tr("Their sizes are unknown and count as hidden space"))
-                .foregroundStyle(.secondary)
-            List(paths, id: \.self) { Text($0).lineLimit(1).truncationMode(.middle).textSelection(.enabled) }
-                .frame(width: 520, height: 280)
-            if state.unreadableNow > paths.count { Text(tr("and %lld more", state.unreadableNow - paths.count)).foregroundStyle(.secondary) }
-        }
-        .padding(14)
-        .onAppear { paths = state.unreadableFolders() }
     }
 }

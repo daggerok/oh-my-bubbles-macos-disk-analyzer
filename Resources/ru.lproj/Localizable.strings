@@ -49,9 +49,6 @@
 /* status line and activity panel */
 "Waiting for your answer" = "Ждём вашего ответа";
 "Showing scan from %@ · checking what changed..." = "Показан скан: %@ · проверяем, что изменилось...";
-"Reading %@ again... %@" = "Читаем %@ заново... %@";
-"Showing scan from %@ · refreshing... %@" = "Показан скан: %@ · обновляем... %@";
-"Scanning... %@" = "Сканируем... %@";
 "Refresh stopped · showing scan from %@" = "Обновление остановлено · показан скан: %@";
 "Scan stopped · the picture is partial" = "Сканирование остановлено · картина неполная";
 "Up to date" = "Актуально";
@@ -64,9 +61,6 @@
 "%lld h ago" = "%lld ч назад";
 "%lld d ago" = "%lld дн назад";
 "Show what every scanner thread is reading" = "Показать, что читает каждый поток сканера";
-"Stop" = "Остановить";
-"Stop the scan and keep what was read" = "Остановить сканирование и оставить прочитанное";
-"%@ folders unreadable" = "Папок без доступа: %@";
 "Folders read" = "Папок прочитано";
 "Files read" = "Файлов прочитано";
 "Folders waiting" = "Папок в очереди";
@@ -74,9 +68,6 @@
 "waiting" = "ждёт";
 "Stopped" = "Остановлено";
 "Done" = "Готово";
-"Could not be read: they need Full Disk Access or administrator rights" = "Не удалось прочитать: нужен полный доступ к диску или права администратора";
-"Could not be read: they need administrator rights" = "Не удалось прочитать: нужны права администратора";
-"Their sizes are unknown and count as hidden space" = "Их размеры неизвестны и входят в скрытое место";
 "and %lld more" = "и ещё %lld";
 "about %@" = "около %@";
 "%lld s" = "%lld с";
@@ -438,3 +429,25 @@
 "%lld copies of \"%@\" - keep one and free %@|one" = "%lld копия «%@» - оставьте одну и освободите %@";
 "%lld copies of \"%@\" - keep one and free %@|few" = "%lld копии «%@» - оставьте одну и освободите %@";
 "%lld copies of \"%@\" - keep one and free %@|many" = "%lld копий «%@» - оставьте одну и освободите %@";
+
+/* Status bar and unreadable folders */
+"Copied" = "Скопировано";
+"Copy list" = "Скопировать список";
+"Filter by a part of the path" = "Фильтр по части пути";
+"Folders only macOS can read. This is normal" = "Папки, которые читает только macOS. Это нормально";
+"Reading again:" = "Читаю заново:";
+"Scanning..." = "Сканирую...";
+"Showing scan from %@ · refreshing..." = "Показан скан от %@ · обновляю...";
+"Stop scan" = "Остановить скан";
+"The permission of the folder does not let you in, or its disk is not connected. Their sizes are unknown and count as hidden space" = "Права папки не пускают вас внутрь, или её диск не подключён. Их размеры неизвестны и считаются скрытым местом";
+"They need Full Disk Access: click the lock in the toolbar. Their sizes are unknown and count as hidden space" = "Им нужен Полный доступ к диску: нажмите замок на панели. Их размеры неизвестны и считаются скрытым местом";
+"macOS keeps its own data here; only the system can read it. This is normal, nothing to clean there" = "Здесь macOS хранит свои данные; читать их может только система. Это нормально, чистить там нечего";
+"%lld folders could not be read|one" = "%lld папку не удалось прочитать";
+"%lld folders could not be read|few" = "%lld папки не удалось прочитать";
+"%lld folders could not be read|many" = "%lld папок не удалось прочитать";
+"%lld of your folders could not be read|one" = "%lld вашу папку не удалось прочитать";
+"%lld of your folders could not be read|few" = "%lld ваши папки не удалось прочитать";
+"%lld of your folders could not be read|many" = "%lld ваших папок не удалось прочитать";
+"%lld system folders only macOS can read|one" = "%lld системная папка, которую читает только macOS";
+"%lld system folders only macOS can read|few" = "%lld системные папки, которые читает только macOS";
+"%lld system folders only macOS can read|many" = "%lld системных папок, которые читает только macOS";
