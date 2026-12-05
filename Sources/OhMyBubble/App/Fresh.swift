@@ -101,7 +101,7 @@ extension AppState {
 
     /// Reads the folders that changed again. Quiet rounds (the timer) wait until the window can be seen and the app is idle
     func applyChanges(quiet: Bool) {
-        guard !pendingChanges.isEmpty, !scanning, !catchingUp, cached != nil, card == .none, removal == nil else { return }
+        guard !pendingChanges.isEmpty, !scanning, !grafting, nothingQueued, !catchingUp, cached != nil, card == .none, removal == nil else { return }
         // nobody looks at a hidden or covered window: the changes wait
         if quiet, options.demo != "live", !NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) { return }
         FileHandle.standardError.write(Data("changes: \(pendingChanges.count) folders, quiet \(quiet)\n".utf8))

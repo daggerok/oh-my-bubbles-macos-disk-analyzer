@@ -116,6 +116,13 @@ final class AppState {
     /// For the list-only scan that runs now: the folders it leaves out, they keep what the picture has
     @ObservationIgnored private var scopeKeeps: Set<String>?
     var nothingQueued: Bool { rescanQueue.isEmpty && shallowQueue.isEmpty }
+    /// A folder read again is being put into the picture
+    @ObservationIgnored private(set) var grafting = false
+    /// Folders put into the picture the fast way since the tree was last compacted
+    @ObservationIgnored private var grafts = 0
+    @ObservationIgnored private var working: TreeBox?
+    @ObservationIgnored private var lastSave = Date.distantPast
+    @ObservationIgnored private var unsaved = false
     @ObservationIgnored var watcher: ChangeWatcher?
     @ObservationIgnored var pendingChanges = Set<[String]>()
     @ObservationIgnored var applyingChanges = Set<[String]>()
@@ -200,6 +207,9 @@ final class AppState {
         if options.smoke { onSmokeReady = { [weak self] in self?.finishSmoke() } }
         if options.demo != nil, options.root != nil { onSmokeReady = { [weak self] in self?.runDemo() } }
         canUndo = !options.dryRun && remover.canUndo
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveBeforeQuit() }
+        }
         volume = try? VolumeInfo.boot()
         if let root = options.root {
             rootPath = root
@@ -307,6 +317,7 @@ final class AppState {
         engine?.cancel()
         rescanQueue = []
         shallowQueue = []
+        working = nil
         showsEngine = false
         startScan(limited: limited)
     }
@@ -329,7 +340,7 @@ final class AppState {
     }
 
     private func startNextRescan() {
-        guard !nothingQueued, let cached else {
+        guard !nothingQueued, let cached = working?.tree ?? cached else {
             rescanQueue = []
             shallowQueue = []
             return
@@ -478,6 +489,12 @@ final class AppState {
             applyingChanges = []
             applyingEvent = 0
             liveRun = false
+            if let box = working {
+                // what the round got done before it was stopped
+                working = nil
+                show(box.tree)
+                return
+            }
             rebuild(animated: true)
             return
         }
@@ -488,23 +505,37 @@ final class AppState {
             // one folder was read again: it replaces its old subtree, every ancestor total follows
             let real = PathDisplay.join(rootPath, scope)
             let keeps = scopeKeeps
+            // a round of rescans works on a tree of its own and shows it when the round is over: the picture on
+            // screen is not copied for every folder
+            let box = working ?? TreeBox(base)
+            working = box
+            grafting = true
             Task {
-                let (merged, stale) = await Task.detached { () -> (FileTree, [String]) in
-                    let found = base.resolve(scope)
-                    guard found.matched == scope.count else { return (base, []) }
+                let stale = await Task.detached { () -> [String] in
+                    let found = box.tree.resolve(scope)
+                    guard found.matched == scope.count else { return [] }
                     var status = stat()
-                    guard lstat(real, &status) == 0 else { return (base.replacing(found.node, with: nil), []) }
-                    guard let keeps else { return (base.replacing(found.node, with: tree), []) }
-                    let result = base.replacing(found.node, with: tree, keeping: keeps)
-                    return (result.tree, result.stale)
+                    guard lstat(real, &status) == 0 else {
+                        box.tree = box.tree.replacing(found.node, with: nil)
+                        return []
+                    }
+                    // the fast way: the new content goes to the end of the tree, compacted when the round is over
+                    return box.tree.graft(found.node, with: tree, keeping: keeps ?? [])
                 }.value
+                grafting = false
                 guard run == generation else { return }
+                grafts += 1
                 self.scope = nil
                 scopeKeeps = nil
                 // another folder under an old name: that one is read in full
                 if !stale.isEmpty { rescanFolders(stale.map { scope + [$0] }) }
-                show(merged)
-                if nothingQueued { onSmokeReady?() } else { startNextRescan() }
+                if nothingQueued {
+                    working = nil
+                    show(box.tree)
+                    onSmokeReady?()
+                } else {
+                    startNextRescan()
+                }
             }
             return
         }
@@ -523,15 +554,13 @@ final class AppState {
             if applyingEvent > 0 { appliedEvent = applyingEvent }
             applyingEvent = 0
             applyingChanges = []
+            let quiet = liveRun
             liveRun = false
-            if isBootDisk {
-                siblings = VolumeInfo.containerVolumes()
-                let event = appliedEvent
-                Task.detached(priority: .utility) {
-                    guard (try? ScanCache.standard().save(tree)) != nil, event > 0 else { return }
-                    ScanCache.standard().saveEvent(event, volumeUUID: tree.volumeUUID)
-                }
-            }
+            if isBootDisk { siblings = VolumeInfo.containerVolumes() }
+            unsaved = true
+            // quiet rounds come every few seconds on a busy disk: the cache is written every five minutes and on
+            // quit, not after each of them
+            if !quiet || Date().timeIntervalSince(lastSave) > 300 { saveCache(tree) }
         }
         refreshSelection(with: tree)
         // the lists of small files may be stale now
@@ -539,6 +568,44 @@ final class AppState {
         detailOrder = []
         rebuild(animated: true)
         if case .folder(let path, _) = history.current { loadDetail(path) }
+    }
+
+    private func saveCache(_ tree: FileTree) {
+        do {
+            lastSave = Date()
+            unsaved = false
+            let event = appliedEvent
+            let boot = isBootDisk
+            let compact = grafts > 0
+            let seen = grafts
+            Task {
+                // off the main thread: drop what the fast grafts left behind, then write the cache
+                let tidy = await Task.detached(priority: .utility) { () -> FileTree? in
+                    let result = compact ? tree.compacted() : tree
+                    if boot, (try? ScanCache.standard().save(result)) != nil, event > 0 {
+                        ScanCache.standard().saveEvent(event, volumeUUID: result.volumeUUID)
+                    }
+                    return compact ? result : nil
+                }.value
+                // nothing was read since: the compact tree takes over (node numbers changed, the picture is redrawn)
+                if let tidy, grafts == seen, !scanning, !grafting, working == nil {
+                    grafts = 0
+                    cached = tidy
+                    unreadable = Int(tidy.unreadableCount)
+                    rebuild(animated: false)
+                }
+            }
+        }
+    }
+
+    /// On quit: what the quiet rounds changed since the last write goes to the cache now
+    func saveBeforeQuit() {
+        guard unsaved, isBootDisk, !scanning, !grafting, let tree = cached, options.demo == nil || options.demo == "live" else { return }
+        let result = grafts > 0 ? tree.compacted() : tree
+        if (try? ScanCache.standard().save(result)) != nil, appliedEvent > 0 {
+            ScanCache.standard().saveEvent(appliedEvent, volumeUUID: result.volumeUUID)
+        }
+        unsaved = false
     }
 
     func readTree<Result>(_ body: (FileTree) -> Result) -> Result? {
@@ -839,4 +906,10 @@ final class AppState {
     func clearCache() {
         ScanCache.standard().clear()
     }
+}
+
+/// The tree a round of rescans works on, handed between the main actor and the one task that changes it
+final class TreeBox: @unchecked Sendable {
+    var tree: FileTree
+    init(_ tree: FileTree) { self.tree = tree }
 }

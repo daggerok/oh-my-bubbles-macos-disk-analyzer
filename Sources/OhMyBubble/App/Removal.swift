@@ -243,6 +243,9 @@ extension AppState {
                 try? await Task.sleep(for: .seconds(1.2 * options.slow))
                 canvas.freeze = hold
                 goBack()
+            case "search":
+                showsSearch = true
+                searchText = "main"
             case "live": break // only keeps following the disk on while the window is covered (checks of live updates)
             case "panel":
                 showsActivity = true

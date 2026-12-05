@@ -2,9 +2,9 @@
 /// Pure: paths in, the short list of folders to rescan out
 public enum ChangePlan {
     /// More reported folders than this (after a long time away) and a full scan is the faster answer
-    public static let fullScanAbove = 3000
+    public static let fullScanAbove = 20000
     /// More folders to read than this and a full scan is the faster answer too
-    public static let fullScanAbovePlanned = 400
+    public static let fullScanAbovePlanned = 3000
     /// A changed folder with at most this many files below is simply read again in full; a bigger one gets only
     /// its own list read (what lies deeper is kept, or reported on its own)
     public static let small = 5000

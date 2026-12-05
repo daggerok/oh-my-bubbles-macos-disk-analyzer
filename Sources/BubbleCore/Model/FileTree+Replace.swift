@@ -19,6 +19,70 @@ extension FileTree {
         return (tree, stale)
     }
 
+    /// The fast way to put a folder read again into a big tree: its new content is added at the end and the folder
+    /// points there; the old records stay behind unreachable until `compacted()`. Costs what the folder holds, not
+    /// what the tree holds. `keeping` and the result as in `replacing(_:with:keeping:)`
+    public mutating func graft(_ target: UInt32, with sub: FileTree, keeping: Set<String> = []) -> [String] {
+        guard Int(target) < count else { return [] }
+        var known: [String: UInt32] = [:]
+        if !keeping.isEmpty {
+            for child in children(of: target) where flags(of: child).contains(.directory) { known[name(of: child)] = child }
+        }
+        var stale: [String] = []
+        var kept: (size: Int64, logical: Int64, items: Int64) = (0, 0, 0)
+        let old = (size: size[Int(target)], logical: logical[Int(target)], items: Int64(items[Int(target)]))
+        childStart[Int(target)] = FileTree.none
+        childCount[Int(target)] = 0
+        var queue: [(UInt32, UInt32)] = [(0, target)]
+        var head = 0
+        while head < queue.count {
+            let (node, placed) = queue[head]
+            head += 1
+            let range = sub.children(of: node)
+            guard !range.isEmpty else { continue }
+            let start = UInt32(count)
+            for child in range {
+                if node == 0, sub.flags(of: child).contains(.directory) {
+                    let name = sub.name(of: child)
+                    if keeping.contains(name), let before = known[name] {
+                        if fileID[Int(before)] == sub.fileID[Int(child)] {
+                            let from = Int(nameStart[Int(before)])
+                            let bytes = Array(names[from..<from + Int(nameLength[Int(before)])])
+                            let added = appendNode(parent: placed, name: bytes[...], flags: flags(of: before))
+                            copyValues(of: before, from: self, to: added)
+                            childStart[Int(added)] = childStart[Int(before)]
+                            childCount[Int(added)] = childCount[Int(before)]
+                            for moved in children(of: added) { parent[Int(moved)] = added }
+                            kept.size += size[Int(before)]
+                            kept.logical += logical[Int(before)]
+                            kept.items += Int64(items[Int(before)])
+                            continue
+                        }
+                        stale.append(name)
+                    }
+                }
+                let from = Int(sub.nameStart[Int(child)])
+                let added = appendNode(
+                    parent: placed, name: sub.names[from..<from + Int(sub.nameLength[Int(child)])], flags: sub.flags(of: child))
+                copyValues(of: child, from: sub, to: added)
+                if sub.childStart[Int(child)] != FileTree.none { queue.append((child, added)) }
+            }
+            childStart[Int(placed)] = start
+            childCount[Int(placed)] = UInt32(count) - start
+        }
+        add(
+            to: target, size: sub.size[0] + kept.size - old.size, logical: sub.logical[0] + kept.logical - old.logical,
+            items: Int64(sub.items[0]) + kept.items - old.items)
+        flags[Int(target)] &= ~NodeFlags.unreadable.rawValue
+        flags[Int(target)] |= sub.flags[0] & NodeFlags.unreadable.rawValue
+        return stale
+    }
+
+    /// The same tree without the records `graft` left behind, with a fresh count of unreadable folders
+    public func compacted() -> FileTree {
+        rebuilt(target: FileTree.none, sub: nil, dropped: [])
+    }
+
     /// The tree without `nodes` (removed items), totals of their ancestors lowered. The root is never dropped
     public func removing(_ nodes: Set<UInt32>) -> FileTree {
         let valid = nodes.filter { $0 != 0 && Int($0) < count }
