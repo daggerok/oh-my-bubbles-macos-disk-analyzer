@@ -83,6 +83,7 @@ make test     # swift test
 make app      # dist/Oh my Bubble.app, signed with your Apple Development identity when there is one
 make run      # app + install to ~/Applications + launcher ~/.local/bin/ohmybubble + open
 make smoke    # the app scans a made-up folder, draws a frame, removes and puts back one item there
+make icon     # draws the app icon again from scripts/make-icon.swift
 ```
 
 - Swift 6, Swift Package Manager only, no Xcode project and no third-party packages

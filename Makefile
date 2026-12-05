@@ -1,7 +1,7 @@
 # Works from any folder: make -C <repo> run
 ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
-.PHONY: build test app install run smoke uninstall clean
+.PHONY: build test app install run smoke icon uninstall clean
 
 build:
 	cd "$(ROOT)" && swift build
@@ -20,6 +20,10 @@ run: install
 
 smoke:
 	"$(ROOT)/scripts/smoke.sh"
+
+# draws Resources/AppIcon.icns again (only after a change of scripts/make-icon.swift)
+icon:
+	"$(ROOT)/scripts/make-icon.sh"
 
 uninstall:
 	rm -rf "$(HOME)/Applications/Oh my Bubble.app"
