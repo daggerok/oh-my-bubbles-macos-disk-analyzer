@@ -1,0 +1,100 @@
+/// May this path be removed by the app
+public enum Protection: Equatable, Sendable {
+    case allowed
+    /// Allowed, but the dialog says this first
+    case warning(String)
+    /// Never removed, whatever the UI asked for
+    case blocked(String)
+
+    public var isBlocked: Bool {
+        if case .blocked = self { return true }
+        return false
+    }
+
+    public var reason: String? {
+        switch self {
+        case .allowed: nil
+        case .warning(let text), .blocked(let text): text
+        }
+    }
+}
+
+/// The one place that knows what is never removed. Pure: a path and the flags of the scan in, a verdict out.
+/// The remover asks it again right before touching anything
+public struct ProtectionPolicy: Sendable {
+    /// "/Users/me"
+    public var home: String
+    /// The bundle of the running app, "" when it runs as a bare binary
+    public var appPath: String
+
+    public init(home: String, appPath: String = "") {
+        self.home = home.count > 1 && home.hasSuffix("/") ? String(home.dropLast()) : home
+        self.appPath = appPath.count > 1 && appPath.hasSuffix("/") ? String(appPath.dropLast()) : appPath
+    }
+
+    private static let homeFolders = [
+        "Library", "Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Public", "Applications",
+    ]
+    private static let containers: Set<String> = [
+        "/Applications", "/Library", "/Users", "/Users/Shared", "/Volumes", "/opt", "/cores", "/usr/local",
+        "/private", "/private/var", "/private/etc", "/private/tmp", "/etc", "/var", "/tmp", "/home",
+    ]
+    private static let rootStores: Set<String> = [
+        "/.Spotlight-V100", "/.fseventsd", "/.DocumentRevisions-V100", "/.Trashes", "/.TemporaryItems", "/.vol",
+        "/.file", "/.nofollow", "/.resolve",
+    ]
+
+    public func verdict(path original: String, flags: NodeFlags = [], readOnlyVolume: Bool = false) -> Protection {
+        var path = original.count > 1 && original.hasSuffix("/") ? String(original.dropLast()) : original
+        guard path.hasPrefix("/") else { return .blocked("Not a full path") }
+        if path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == ".." || $0 == "." }) {
+            return .blocked("Not a plain path")
+        }
+        // the Data volume shows the same folders as "/" does
+        if path == PathDisplay.dataVolume { return .blocked("The disk itself") }
+        if path.hasPrefix(PathDisplay.dataVolume + "/") { path = String(path.dropFirst(PathDisplay.dataVolume.count)) }
+        let name = path.split(separator: "/").last.map(String.init) ?? ""
+
+        if !flags.isDisjoint(with: [.synthetic, .aggregate]) { return .blocked("Not a single file or folder") }
+        if flags.contains(.mountPoint) { return .blocked("Another volume is mounted here") }
+        if flags.contains(.restricted) { return .blocked("Protected by macOS") }
+        if readOnlyVolume { return .blocked("The volume is read only") }
+        if path == "/" { return .blocked("The disk itself") }
+        for system in ["/System", "/bin", "/sbin"] where Self.isAt(path, system) { return .blocked("Part of macOS") }
+        if path == "/usr" || (Self.isAt(path, "/usr") && !path.hasPrefix("/usr/local/") && path != "/usr/local") {
+            return .blocked("Part of macOS")
+        }
+        if Self.isAt(path, "/private/var/vm") { return .blocked("Swap and sleep image of macOS") }
+        if Self.rootStores.contains(path) { return .blocked("A system store of the disk") }
+        if Self.containers.contains(path) { return .blocked("A standard folder: remove what is inside it instead") }
+        if !home.isEmpty, home != "/" {
+            if path == home { return .blocked("Your home folder: remove what is inside it instead") }
+            if Self.isAt(path, home + "/.Trash") { return .blocked("Already in the Trash: empty the Trash in Finder") }
+            for folder in Self.homeFolders where path == home + "/" + folder {
+                return .blocked("A standard folder: remove what is inside it instead")
+            }
+        }
+        if !appPath.isEmpty, Self.isAt(path, appPath) || Self.isAt(appPath, path) {
+            return .blocked("Oh my Bubble itself")
+        }
+
+        if name == "Docker.raw" { return .warning("Docker.raw holds all Docker images and containers") }
+        if name.hasSuffix(".photoslibrary") { return .warning("This is a Photos library with all its pictures") }
+        if name == ".git" { return .warning("A .git folder holds the whole history of its project") }
+        if path.contains(".app/") { return .warning("A file inside an app: remove the whole app instead") }
+        if !home.isEmpty, Self.parent(of: path) == home + "/Library" {
+            return .warning("A folder of your Library: apps keep their data and settings here")
+        }
+        return .allowed
+    }
+
+    /// `path` is `folder` or lies inside it
+    public static func isAt(_ path: String, _ folder: String) -> Bool {
+        path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/")
+    }
+
+    public static func parent(of path: String) -> String {
+        guard let slash = path.lastIndex(of: "/") else { return "" }
+        return slash == path.startIndex ? "/" : String(path[..<slash])
+    }
+}
