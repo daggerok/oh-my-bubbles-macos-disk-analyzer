@@ -6,8 +6,9 @@ struct SplashTimelineTests {
     @Test("starts as the parent level and ends as the opened folder")
     func ends() {
         let start = SplashTimeline.mass(0), end = SplashTimeline.mass(1)
-        #expect(start == SplashTimeline.Mass(grow: 0, alpha: 1, wobble: 0, plain: 0))
-        #expect(end.grow == 1 && end.alpha == 0 && end.wobble == 0)
+        #expect(start.grow == 0 && start.drain == 0 && start.wobble == 0 && start.plain == 0)
+        #expect(end.grow == 1 && end.drain == 1 && end.blend == 0)
+        #expect(SplashTimeline.ring(0) == 0 && SplashTimeline.ring(1) == 1)
         #expect(SplashTimeline.neighbour(0) == SplashTimeline.Neighbour(move: 0, alpha: 1))
         #expect(SplashTimeline.neighbour(1).alpha == 0)
         for delay in [Float(0), 0.06, SplashTimeline.stagger] {
@@ -21,9 +22,13 @@ struct SplashTimelineTests {
     @Test("the water reaches the corners before the drops show, and is gone before they are full size")
     func order() {
         #expect(SplashTimeline.mass(0.45).grow == 1)
-        #expect(SplashTimeline.mass(0.34).alpha == 1)
+        #expect(SplashTimeline.mass(0.42).drain == 0)
         #expect(SplashTimeline.drop(0.34, delay: 0).alpha == 0)
-        #expect(SplashTimeline.mass(0.7).alpha == 0)
+        // at the handover the water is gone and nothing joins the drops any more: they are plain circles
+        let handover = SplashTimeline.mass(SplashTimeline.handover)
+        #expect(handover.drain == 1 && handover.blend == 0)
+        #expect(SplashTimeline.mass(0.55).blend > 0 && SplashTimeline.mass(0.55).drain > 0 && SplashTimeline.mass(0.55).drain < 1)
+        #expect(SplashTimeline.ring(SplashTimeline.handover) == 0)
         let middle = SplashTimeline.drop(0.6, delay: 0)
         #expect(middle.alpha == 1 && abs(middle.size - SplashTimeline.dropSize) < 0.0001)
         #expect(SplashTimeline.drop(0.7, delay: 0).label == 0)
@@ -39,7 +44,7 @@ struct SplashTimelineTests {
     @Test("the four moments of the owner's check differ")
     func moments() {
         let shots = [Float(0.2), 0.45, 0.7, 1].map { u in
-            [SplashTimeline.mass(u).grow, SplashTimeline.mass(u).alpha, SplashTimeline.drop(u, delay: 0).size, SplashTimeline.drop(u, delay: 0).alpha]
+            [SplashTimeline.mass(u).grow, SplashTimeline.mass(u).drain, SplashTimeline.drop(u, delay: 0).size, SplashTimeline.drop(u, delay: 0).alpha]
         }
         for first in shots.indices { for second in shots.indices where first < second { #expect(shots[first] != shots[second]) } }
     }

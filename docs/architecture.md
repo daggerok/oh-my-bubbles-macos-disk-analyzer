@@ -26,9 +26,12 @@ Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `B
 - `Canvas/BubbleCanvasView` an AppKit view: Metal for the circles (one instanced draw call, the shader is a Swift
   string), a pool of text layers for labels, the mouse. It moves between pictures by sprite id: a new place zooms
   like a camera through the circle both pictures share, the same place morphs bubble by bubble. Opening a folder
-  and going back to its parent is the splash: the clicked bubble covers the window with a wavy rim, drops show at
-  the places of its children and grow into them (numbers in `BubbleCore/Animation/SplashTimeline`, 0.7 s, played
-  backwards on the way back; Reduce Motion gets a cross-fade). A fresher picture of the same place does not restart
+  and going back to its parent is the splash: until `SplashTimeline.handover` the water is real metaballs, one pass
+  over the window (`water_fragment`) that joins the clicked bubble and the 64 biggest children by a smooth minimum of
+  their circle distance fields, so the water grows arms, drops pinch off and merge; smaller children fade in as plain
+  bubbles. After the handover every drop is an ordinary bubble that grows to its size (numbers in
+  `BubbleCore/Animation/SplashTimeline`, 0.7 s, played backwards on the way back; Reduce Motion gets a cross-fade).
+  A selection ring eases in and out (`extra.y` of the instance). A fresher picture of the same place does not restart
   a splash. No frames are drawn while nothing moves. `--slow <factor>` stretches every move, `--freeze <part>` stops
   it at one moment (how the captures of a transition are made)
 - The canvas fills the window and its picture depends on the window size only: the status line has a constant strip
