@@ -42,6 +42,8 @@ struct SettingsView: View {
                     Text(tr("Away for good")).tag(true)
                 }
                 .pickerStyle(.segmented)
+                Toggle(tr("Preselect safe items"), isOn: $state.preselectSafe)
+                note(tr("When Suggestions open, the rows under \"Safe to remove\" are checked for you. Nothing is removed without your two confirmations"))
                 note(state.permanent
                     ? tr("Removed for good: it cannot be put back. The app still asks twice")
                     : tr("In the Trash everything keeps its full path, so it can be put back. The app still asks twice"))

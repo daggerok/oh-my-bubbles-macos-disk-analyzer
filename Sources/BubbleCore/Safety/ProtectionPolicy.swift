@@ -4,7 +4,7 @@ public enum Protection: Equatable, Sendable {
     /// Allowed, but the dialog says this first
     case warning(String)
     /// Never removed, whatever the UI asked for
-    case blocked(String)
+    case blocked(ProtectedKind)
 
     public var isBlocked: Bool {
         if case .blocked = self { return true }
@@ -14,8 +14,15 @@ public enum Protection: Equatable, Sendable {
     public var reason: String? {
         switch self {
         case .allowed: nil
-        case .warning(let text), .blocked(let text): text
+        case .warning(let text): text
+        case .blocked(let kind): kind.plain
         }
+    }
+
+    /// The second line of a refusal: what a technical person calls the place
+    public var technical: String? {
+        if case .blocked(let kind) = self { return kind.technical }
+        return nil
     }
 }
 
@@ -35,6 +42,15 @@ public struct ProtectionPolicy: Sendable {
     private static let homeFolders = [
         "Library", "Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Public", "Applications",
     ]
+    private static let essential: [(String, ProtectedKind)] = [
+        ("Library/Mail", .mail), ("Library/Messages", .messages), ("Library/Keychains", .keychains),
+        ("Library/Calendars", .calendarsContacts), ("Library/Application Support/AddressBook", .calendarsContacts),
+        ("Library/Safari", .safari), ("Library/Photos", .photosData), (".ssh", .sshKeys),
+    ]
+    private static let dataHomes: [(String, ProtectedKind)] = [
+        ("Library/Preferences", .preferences), ("Library/Application Support", .appData), ("Library/Containers", .appData),
+        ("Library/Group Containers", .appData), ("Library/Mobile Documents", .iCloudDrive),
+    ]
     private static let containers: Set<String> = [
         "/Applications", "/Library", "/Users", "/Users/Shared", "/Volumes", "/opt", "/cores", "/usr/local",
         "/private", "/private/var", "/private/etc", "/private/tmp", "/etc", "/var", "/tmp", "/home",
@@ -46,38 +62,42 @@ public struct ProtectionPolicy: Sendable {
 
     public func verdict(path original: String, flags: NodeFlags = [], readOnlyVolume: Bool = false) -> Protection {
         var path = original.count > 1 && original.hasSuffix("/") ? String(original.dropLast()) : original
-        guard path.hasPrefix("/") else { return .blocked(tr("Not a full path")) }
+        guard path.hasPrefix("/") else { return .blocked(.notAPath) }
         if path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == ".." || $0 == "." }) {
-            return .blocked(tr("Not a plain path"))
+            return .blocked(.notAPath)
         }
         // the Data volume shows the same folders as "/" does
-        if path == PathDisplay.dataVolume { return .blocked(tr("The disk itself")) }
+        if path == PathDisplay.dataVolume { return .blocked(.disk) }
         if path.hasPrefix(PathDisplay.dataVolume + "/") { path = String(path.dropFirst(PathDisplay.dataVolume.count)) }
         let name = path.split(separator: "/").last.map(String.init) ?? ""
 
-        if !flags.isDisjoint(with: [.synthetic, .aggregate]) { return .blocked(tr("Not a single file or folder")) }
-        if flags.contains(.mountPoint) { return .blocked(tr("Another volume is mounted here")) }
-        if flags.contains(.restricted) { return .blocked(tr("Protected by macOS")) }
-        if flags.contains(.dataless) { return .blocked(tr("In iCloud: removing it here would remove it from iCloud too")) }
-        if flags.contains(.locked) { return .blocked(tr("Not scanned yet: give Full Disk Access first")) }
-        if readOnlyVolume { return .blocked(tr("The volume is read only")) }
-        if path == "/" { return .blocked(tr("The disk itself")) }
-        for system in ["/System", "/bin", "/sbin"] where Self.isAt(path, system) { return .blocked(tr("Part of macOS")) }
+        if !flags.isDisjoint(with: [.synthetic, .aggregate]) { return .blocked(.notSingle) }
+        if flags.contains(.mountPoint) { return .blocked(.mountPoint) }
+        if flags.contains(.restricted) { return .blocked(.restricted) }
+        if flags.contains(.dataless) { return .blocked(.dataless) }
+        if flags.contains(.locked) { return .blocked(.locked) }
+        if readOnlyVolume { return .blocked(.readOnly) }
+        if path == "/" { return .blocked(.disk) }
+        for system in ["/System", "/bin", "/sbin"] where Self.isAt(path, system) { return .blocked(.system) }
         if path == "/usr" || (Self.isAt(path, "/usr") && !path.hasPrefix("/usr/local/") && path != "/usr/local") {
-            return .blocked(tr("Part of macOS"))
+            return .blocked(.system)
         }
-        if Self.isAt(path, "/private/var/vm") { return .blocked(tr("Swap and sleep image of macOS")) }
-        if Self.rootStores.contains(path) { return .blocked(tr("A system store of the disk")) }
-        if Self.containers.contains(path) { return .blocked(tr("A standard folder: remove what is inside it instead")) }
+        if Self.isAt(path, "/private/var/vm") { return .blocked(.swap) }
+        if Self.rootStores.contains(path) { return .blocked(.systemStore) }
+        if Self.containers.contains(path) { return .blocked(.standardFolder) }
         if !home.isEmpty, home != "/" {
-            if path == home { return .blocked(tr("Your home folder: remove what is inside it instead")) }
-            if Self.isAt(path, home + "/.Trash") { return .blocked(tr("Already in the Trash: empty the Trash in Finder")) }
+            if path == home { return .blocked(.home) }
+            if Self.isAt(path, home + "/.Trash") { return .blocked(.trash) }
             for folder in Self.homeFolders where path == home + "/" + folder {
-                return .blocked(tr("A standard folder: remove what is inside it instead"))
+                return .blocked(.standardFolder)
             }
+            // what apps cannot live without: never removed, whole or in part
+            for (folder, kind) in Self.essential where Self.isAt(path, home + "/" + folder) { return .blocked(kind) }
+            // the homes of app data: the place itself stays, a single app's folder inside may go (with a warning)
+            for (folder, kind) in Self.dataHomes where path == home + "/" + folder { return .blocked(kind) }
         }
         if !appPath.isEmpty, Self.isAt(path, appPath) || Self.isAt(appPath, path) {
-            return .blocked(tr("Oh my Bubbles itself"))
+            return .blocked(.appItself)
         }
 
         if name == "Docker.raw" { return .warning(tr("Docker.raw holds all Docker images and containers")) }

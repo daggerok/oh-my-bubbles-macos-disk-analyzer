@@ -52,6 +52,8 @@ struct OhMyBubblesApp: App {
             CommandGroup(after: .sidebar) {
                 Button(state.showsList ? tr("Hide List") : tr("Show List")) { state.showsList.toggle() }
                     .keyboardShortcut("l", modifiers: [.command, .option])
+                Button(state.showsSuggestions ? tr("Hide Suggestions") : tr("Show Suggestions")) { state.toggleSuggestions() }
+                    .keyboardShortcut("s", modifiers: [.command, .option])
             }
             CommandGroup(after: .windowSize) {
                 Button(tr("Fit to Bubble")) { WindowFit.fit(state.canvas) }

@@ -115,6 +115,14 @@ final class AppState {
         didSet { Preferences.showsList = showsList }
     }
     var showsSearch = false
+    /// What the rules of BubbleCore suggest to remove in the picture on screen
+    var suggestions: [SuggestionRow] = []
+    var showsSuggestions = false
+    @ObservationIgnored var suggestRun = 0
+    /// "Safe to remove" rows are checked when the panel opens. Off unless the user turns it on
+    var preselectSafe: Bool {
+        didSet { Preferences.preselectSafe = preselectSafe }
+    }
     var searchText = "" {
         didSet { if searchText != oldValue { runSearch() } }
     }
@@ -187,6 +195,7 @@ final class AppState {
         scheme = Preferences.scheme
         opensLastFolder = Preferences.opensLastFolder
         limitedMode = Preferences.limitedMode
+        preselectSafe = Preferences.preselectSafe
         showsActivity = Preferences.showsActivity
         keepsFresh = Preferences.keepsFresh
         showsList = Preferences.showsList
@@ -595,6 +604,7 @@ final class AppState {
             if !quiet || Date().timeIntervalSince(lastSave) > 300 { saveCache(tree) }
         }
         refreshSelection(with: tree)
+        if nothingQueued { findSuggestions() }
         // the lists of small files may be stale now
         details = [:]
         detailOrder = []

@@ -149,7 +149,7 @@ import Testing
             #expect(exists(fixture.path + path))
         }
         let restricted = RemovalItem(path: fixture.path + "/home/Documents/x.txt", flags: .restricted)
-        #expect(remover.remove([restricted], mode: .trash)[0].error == "Protected by macOS")
+        #expect(remover.remove([restricted], mode: .trash)[0].error == ProtectedKind.restricted.plain)
         #expect(remover.log.records().isEmpty)
     }
 

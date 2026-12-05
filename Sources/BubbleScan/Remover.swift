@@ -70,7 +70,7 @@ public struct Remover: Sendable {
         if let allowedRoot, !path.hasPrefix(allowedRoot + "/") { return tr("Outside %@: never removed in this mode", allowedRoot) }
         var info = statfs()
         let readOnly = statfs(path, &info) == 0 && info.f_flags & UInt32(MNT_RDONLY) != 0
-        if case .blocked(let reason) = policy.verdict(path: path, flags: item.flags, readOnlyVolume: readOnly) { return reason }
+        if case .blocked(let kind) = policy.verdict(path: path, flags: item.flags, readOnlyVolume: readOnly) { return kind.plain }
         var status = stat()
         guard lstat(path, &status) == 0 else { return tr("No longer there") }
         if item.fileID != 0, UInt64(status.st_ino) != item.fileID { return tr("Changed since the scan: scan again first") }
