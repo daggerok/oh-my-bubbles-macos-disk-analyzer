@@ -11,7 +11,8 @@ enum Shaders {
         float alpha;
         float4 color;    // fill
         float4 ring;     // ring color
-        float4 params;   // x style, y gauge fraction, z ring width in points, w 1 hovered + 2 still being scanned
+        float4 params;   // x style, y gauge fraction, z ring width in points,
+                         // w 1 hovered + 2 still being scanned + 4 selected + 8 partly selected + 16 keyboard focus
         float4 extra;    // x how wavy the rim is, 0...1
     };
 
@@ -22,6 +23,8 @@ enum Shaders {
         float pixels;    // pixels per point
         float time;      // seconds, for the pulse of folders still being scanned
         float unused;
+        float4 accent;   // selection
+        float4 focus;    // keyboard focus ring
     };
 
     struct Fragment {
@@ -95,9 +98,32 @@ enum Shaders {
         ring.rgb = mix(ring.rgb, float3(1.0), min(hovered * 0.45 + pulse * 0.45, 0.8));
         if (style != 4 && style != 1) { fill.rgb = mix(fill.rgb, float3(1.0), hovered * 0.10); }
         ring.a = mix(ring.a, 1.0, pulse * 0.5);
+        // selected: tinted with the accent color
+        if ((marks & 4) != 0) { fill.rgb = mix(fill.rgb, uniforms.accent.rgb, 0.3); }
         float ringAmount = band * ring.a;
         float3 color = mix(fill.rgb, ring.rgb, ringAmount);
-        float alpha = mix(fill.a, 1.0, ringAmount) * disc * in.alpha;
+        float cover = mix(fill.a, 1.0, ringAmount);
+        if ((marks & 12) != 0) {
+            // selected: a solid accent ring; partly selected: the same ring dashed
+            float wide = min(3.0, in.radius * 0.5);
+            float chosen = clamp(0.5 + (distance + wide) * uniforms.pixels, 0.0, 1.0);
+            if ((marks & 8) != 0) {
+                float angle = atan2(in.local.y, in.local.x) / 6.2831853;
+                float dashes = max(6.0, floor(in.radius * 6.2831853 / 14.0));
+                chosen *= step(0.5, fract(angle * dashes));
+            }
+            color = mix(color, uniforms.accent.rgb, chosen);
+            cover = mix(cover, 1.0, chosen);
+        }
+        if ((marks & 16) != 0) {
+            // keyboard focus: a second ring a little inside the edge, on the edge for tiny bubbles
+            float inset = in.radius > 12.0 ? 4.5 : 0.0;
+            float focused = clamp(0.5 + (distance + inset + 2.0) * uniforms.pixels, 0.0, 1.0);
+            if (inset > 0.0) { focused -= clamp(0.5 + (distance + inset) * uniforms.pixels, 0.0, 1.0); }
+            color = mix(color, uniforms.focus.rgb, focused);
+            cover = mix(cover, 1.0, focused);
+        }
+        float alpha = cover * disc * in.alpha;
         return float4(color * alpha, alpha);
     }
     """

@@ -9,7 +9,9 @@ import SwiftUI
 @MainActor
 final class BubbleCanvasView: NSView, MTKViewDelegate {
     struct Actions {
-        var click: (Int?, CGPoint) -> Void = { _, _ in }
+        /// Bubble index, place, and whether Command was held (select instead of open)
+        var click: (Int?, CGPoint, Bool) -> Void = { _, _, _ in }
+        var key: (Key) -> Void = { _ in }
         var menu: (Int?, NSEvent) -> Void = { _, _ in }
         var clickOutside: () -> Void = {}
         var hover: (Int?, CGPoint) -> Void = { _, _ in }
@@ -18,7 +20,16 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         var resized: () -> Void = {}
     }
 
+    enum Key { case left, right, up, down, next, previous, open, toggle, escape }
+
     var actions = Actions()
+    /// The bubble the keyboard is on
+    var focused: UInt64? {
+        didSet { if focused != oldValue { metalView.needsDisplay = true } }
+    }
+    /// Colors of the selection and the focus ring, set with every picture
+    var accent = SIMD4<Float>(0.2, 0.5, 1, 1)
+    var focusColor = SIMD4<Float>(1, 1, 1, 1)
     /// Frame intervals of the animation in progress, filled only when a benchmark asks for it
     var frameLog: [CFTimeInterval]?
 
@@ -411,7 +422,8 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         guard let renderer, let descriptor = view.currentRenderPassDescriptor else { return }
         let uniforms = BubbleRenderer.Uniforms(
             viewport: SIMD2(Float(bounds.width), Float(bounds.height)), origin: SIMD2(Float(origin.x), Float(origin.y)),
-            scale: Float(scale), pixels: Float(window?.backingScaleFactor ?? 2), time: Float(time - epoch))
+            scale: Float(scale), pixels: Float(window?.backingScaleFactor ?? 2), time: Float(time - epoch),
+            accent: accent, focus: focusColor)
         renderer.draw(instances, uniforms: uniforms, descriptor: descriptor, drawable: view.currentDrawable)
     }
 
@@ -430,7 +442,9 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             center: SIMD2(state.x, state.y), radius: state.r, alpha: state.alpha, color: sprite.fill, ring: sprite.ring,
             params: SIMD4(
                 sprite.style.rawValue, sprite.style == .gauge ? sprite.gauge : (hoverAmount[sprite.id] ?? 0), sprite.ringWidth,
-                (lit ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0)),
+                (lit ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0)
+                    + (leaving.contains(sprite.id) ? 0 : sprite.mark)
+                    + (sprite.id == focused && sprite.layer == .bubble && !leaving.contains(sprite.id) ? 16 : 0)),
             extra: SIMD4(wobble, 0, 0, 0)))
     }
 
@@ -495,7 +509,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         let pixels = Float(window?.backingScaleFactor ?? 2)
         let uniforms = BubbleRenderer.Uniforms(
             viewport: SIMD2(Float(bounds.width), Float(bounds.height)), origin: SIMD2(Float(origin.x), Float(origin.y)),
-            scale: Float(levelRadius), pixels: pixels)
+            scale: Float(levelRadius), pixels: pixels, accent: accent, focus: focusColor)
         guard let image = renderer?.image(
             instances, uniforms: uniforms, width: Int(Float(bounds.width) * pixels), height: Int(Float(bounds.height) * pixels),
             clear: metalView.clearColor)
@@ -545,11 +559,31 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if let sprite = target(at: point) {
-            actions.click(sprite.item, point)
+            actions.click(sprite.item, point, event.modifierFlags.contains(.command))
             return
         }
 // empty space between the bubbles: closes an open card, else goes to the parent folder
         actions.clickOutside()
+    }
+
+    /// Where a bubble of the picture sits in the view, for a card opened from the keyboard
+    func center(of id: UInt64) -> CGPoint? {
+        to[id].map { CGPoint(x: origin.x + CGFloat($0.x) * levelRadius, y: origin.y + CGFloat($0.y) * levelRadius) }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let plain = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
+        switch (event.keyCode, plain) {
+        case (123, true): actions.key(.left)
+        case (124, true): actions.key(.right)
+        case (125, true): actions.key(.down)
+        case (126, true): actions.key(.up)
+        case (48, true): actions.key(event.modifierFlags.contains(.shift) ? .previous : .next)
+        case (36, true), (76, true): actions.key(.open)
+        case (53, true): actions.key(.escape)
+        case (7, true): actions.key(.toggle)
+        default: super.keyDown(with: event)
+        }
     }
 
     override func mouseDown(with event: NSEvent) {

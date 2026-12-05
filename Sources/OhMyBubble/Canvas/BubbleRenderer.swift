@@ -25,6 +25,10 @@ final class BubbleRenderer {
         var pixels: Float
         var time: Float = 0
         var unused: Float = 0
+        /// Ring and tint of selected bubbles
+        var accent = SIMD4<Float>(0.2, 0.5, 1, 1)
+        /// Ring of the bubble the keyboard is on
+        var focus = SIMD4<Float>(1, 1, 1, 1)
     }
 
     let device: MTLDevice

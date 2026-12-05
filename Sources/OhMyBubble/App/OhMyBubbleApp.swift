@@ -28,6 +28,9 @@ struct OhMyBubbleApp: App {
                 Button("Enclosing Folder") { state.goUp() }
                     .keyboardShortcut(.upArrow, modifiers: .command)
                     .disabled(state.location == .disk)
+                Button("Open") { state.openFocused() }
+                    .keyboardShortcut(.downArrow, modifiers: .command)
+                    .disabled(state.location != .disk && state.focus == nil)
                 Divider()
                 Picker("Sort", selection: Bindable(state).sort) {
                     ForEach(SortMode.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -48,11 +51,21 @@ struct OhMyBubbleApp: App {
                     .keyboardShortcut("z", modifiers: .command)
                     .disabled(!state.canUndo)
             }
-            CommandGroup(after: .pasteboard) {
+            CommandGroup(replacing: .pasteboard) {
+                Button("Copy Path") { state.copyCurrentPath() }
+                    .keyboardShortcut("c", modifiers: .command)
+                    .disabled(state.currentItem == nil)
                 Divider()
-                Button("Remove...") { state.removeCurrent() }
+                Button("Select All") { state.selectAll() }
+                    .keyboardShortcut("a", modifiers: .command)
+                    .disabled(state.location == .disk)
+                Button("Clear Selection") { state.clearSelection() }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+                    .disabled(state.selection.isEmpty)
+                Divider()
+                Button(state.selection.isEmpty ? "Remove..." : "Remove Selected...") { state.removeCurrent() }
                     .keyboardShortcut(.delete, modifiers: .command)
-                    .disabled(state.pinned == nil && state.hover == nil)
+                    .disabled(state.selection.isEmpty && state.currentItem == nil)
             }
         }
         Settings {

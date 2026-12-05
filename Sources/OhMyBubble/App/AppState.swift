@@ -30,6 +30,15 @@ final class AppState {
         didSet { Preferences.permanent = permanent }
     }
     var toast: Toast?
+    /// What is selected for removal, across folders. Lives as long as the app is open
+    var selection = SelectionRules()
+    /// The bubble the keyboard is on
+    var focus: UInt64?
+    /// Bytes the selection really frees (clones and hard links counted honestly); nil while it is measured
+    var willFree: Int64?
+    /// The same for the removal in the dialogs
+    var removalMeasure: FreedSpace?
+    var showsReview = false
     var canUndo = false
     /// The folder being read again, as a path below the root; nil while the whole disk is scanned
     private(set) var scope: [String]?
@@ -83,8 +92,9 @@ final class AppState {
     @ObservationIgnored var remover: Remover
     @ObservationIgnored private var rescanQueue: [[String]] = []
     @ObservationIgnored var toastRun = 0
+    @ObservationIgnored var measureToken: Locked<Bool>?
     @ObservationIgnored private var siblings: [VolumeInfo.Sibling] = []
-    @ObservationIgnored private var details: [String: [LevelItem]] = [:]
+    @ObservationIgnored private(set) var details: [String: [LevelItem]] = [:]
     @ObservationIgnored private var detailOrder: [String] = []
     @ObservationIgnored private var place = 0
     @ObservationIgnored private var timer: Timer?
@@ -120,7 +130,8 @@ final class AppState {
         canvas.slow = options.slow
         canvas.freeze = options.freeze
         canvas.actions = BubbleCanvasView.Actions(
-            click: { [weak self] in self?.click($0, at: $1) },
+            click: { [weak self] in self?.click($0, at: $1, select: $2) },
+            key: { [weak self] in self?.key($0) },
             menu: { [weak self] in self?.showMenu($0, event: $1) },
             clickOutside: { [weak self] in
                 guard let self else { return }
@@ -430,6 +441,7 @@ final class AppState {
             siblings = VolumeInfo.containerVolumes()
             Task.detached(priority: .utility) { try? ScanCache.standard().save(tree) }
         }
+        refreshSelection(with: tree)
         // the lists of small files may be stale now
         details = [:]
         detailOrder = []
@@ -473,12 +485,24 @@ final class AppState {
         hover = nil
         pinned = nil
         canvas.marked = nil
+        setFocus(nil)
         if isBootDisk { Preferences.lastLocation = history.current }
         rebuild(animated: true)
         if case .folder(let path, _) = history.current { loadDetail(path) }
     }
 
-    private func click(_ index: Int?, at point: CGPoint) {
+    private func click(_ index: Int?, at point: CGPoint, select: Bool) {
+        // the focus ring is for the keyboard only: a mouse click never leaves one behind
+        setFocus(nil)
+        if select, let index, index < level.items.count {
+            toggleSelection(level.items[index])
+            return
+        }
+        activate(index, at: point)
+    }
+
+    /// What a plain click does: open a folder, or show the card of a file or a package
+    func activate(_ index: Int?, at point: CGPoint) {
         let wasPinned = pinned?.item.id
         pinned = nil
         canvas.marked = nil
@@ -600,6 +624,8 @@ final class AppState {
 
     func rebuild(animated: Bool) {
         let palette = Palette(dark: canvas.isDark)
+        canvas.accent = palette.accent
+        canvas.focusColor = canvas.isDark ? SIMD4(1, 1, 1, 1) : SIMD4(0.1, 0.1, 0.12, 1)
         var scene = Picture(place: place)
         switch history.current {
         case .disk:
@@ -667,6 +693,15 @@ final class AppState {
             // an item that owns no bytes (a clone counted elsewhere) is better told by its name than by "0 bytes"
             sprite.pulse = scanning && item.flags.contains(.scanning)
             var lines = item.size > 0 ? [item.name, ByteFormat.string(item.size)] : [item.name]
+            switch selectionState(of: item) {
+            case .selected:
+                sprite.mark = 4
+                lines[0] = "✓ " + lines[0]
+            case .partial:
+                sprite.mark = 8
+                lines[0] = "◐ " + lines[0]
+            case .none: break
+            }
             if item.flags.contains(.aggregate) {
                 sprite.style = .merged
                 sprite.ring = palette.containerRing

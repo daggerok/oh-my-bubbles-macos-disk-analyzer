@@ -53,8 +53,14 @@ struct HoverCard: View {
                 Button("Show in Finder") { state.showInFinder(item) }
                 Button("Copy Path") { state.copyPath(item) }
             }
-            Button("Remove...", role: .destructive) { state.requestRemoval(of: [item]) }
-                .disabled(verdict.isBlocked)
+            HStack(spacing: 6) {
+                let chosen = state.selectionState(of: item) == .selected
+                Button(chosen ? "Deselect" : "Select") { state.toggleSelection(item) }
+                    .disabled(verdict.isBlocked && !chosen)
+                    .help("Add it to the selection (also Cmd-click or X)")
+                Button("Remove...", role: .destructive) { state.requestRemoval(of: [item]) }
+                    .disabled(verdict.isBlocked)
+            }
         }
         .controlSize(.small)
         .padding(.top, 4)

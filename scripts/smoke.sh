@@ -56,5 +56,22 @@ case "$REPORT" in *'"inTrash":true'*) ;; *) fail "the item is not under its full
 case "$REPORT" in *'"afterUndo":{"failures":[],"names":["big","medium","top.bin","small"]'*'"total":399'*) ;; *) fail "undo did not bring the item back" ;; esac
 [ -f "$WORK/fixture/big/movie.mp4" ] || fail "the file is not back on disk"
 [ ! -e "$WORK/trash$WORK/fixture/big" ] || fail "the Trash folder still holds the item"
+
+# a selection across folders: medium without medium/deeper, plus top.bin; removed together, then put back
+"$BIN" --root "$WORK/fixture" --trash-root "$WORK/trash" --demo select-remove > "$WORK/selection.json" 2> "$WORK/errors.log" &
+PID=$!
+WAITED=0
+while kill -0 "$PID" 2>/dev/null; do
+  sleep 1
+  WAITED=$((WAITED + 1))
+  if [ "$WAITED" -ge 60 ]; then kill "$PID" 2>/dev/null || true; fail "the selection check did not report in 60 s"; fi
+done
+REPORT="$(cat "$WORK/selection.json")"
+echo "$REPORT"
+case "$REPORT" in *'"partial":true,"picks":2,"selected":10485760,"selectionLeft":0,"willFree":10485760'*) ;; *) fail "the selection is not 2 picks of 10 MB with a partly selected folder" ;; esac
+case "$REPORT" in *'"afterRemove":{"failures":[],"names":["big","medium","small"],"total":29425664}'*) ;; *) fail "after removing the selection the level is not big, medium, small" ;; esac
+case "$REPORT" in *'"keptOnDisk":true'*) ;; *) fail "the excluded folder was removed" ;; esac
+case "$REPORT" in *'"afterUndo":{"failures":[],"names":["big","medium","top.bin","small"],"total":39911424}'*) ;; *) fail "undo did not bring the selection back" ;; esac
+[ -f "$WORK/fixture/medium/deeper/photo.jpg" ] && [ -f "$WORK/fixture/medium/archive.zip" ] || fail "files are missing after the undo"
 rm -rf "$WORK"
 echo "smoke: ok"
