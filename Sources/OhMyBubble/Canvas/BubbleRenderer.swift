@@ -14,8 +14,30 @@ final class BubbleRenderer {
         var color: SIMD4<Float>
         var ring: SIMD4<Float>
         var params: SIMD4<Float>
-        /// x: how wavy the rim is, 0...1 (the water of a folder that opens)
+        /// x: how wavy the rim is, 0...1 (the water of a folder that opens); y: how far the selection ring has come
         var extra: SIMD4<Float> = .zero
+    }
+
+    /// One body of the water of a splash: the clicked bubble or a drop
+    struct Blob {
+        var center: SIMD2<Float>
+        var radius: Float
+        var wobble: Float
+        var color: SIMD4<Float>
+    }
+
+    /// The water of one frame: drawn after the first `under` instances and below the rest
+    struct Water {
+        var blobs: [Blob] = []
+        /// Reach of the smooth union in level units
+        var blend: Float = 0
+        var under = 0
+    }
+
+    private struct WaterUniforms {
+        var count: Int32
+        var blend: Float
+        var unused = SIMD2<Float>(0, 0)
     }
 
     struct Uniforms {
@@ -31,10 +53,14 @@ final class BubbleRenderer {
         var focus = SIMD4<Float>(1, 1, 1, 1)
     }
 
+    /// The water is one pass over the window that looks at every blob per pixel, so their number is bounded
+    static let blobLimit = 128
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    private let waterPipeline: MTLRenderPipelineState
     private var buffer: MTLBuffer?
+    private var blobBuffer: MTLBuffer?
     private var capacity = 0
 
     init?(pixelFormat: MTLPixelFormat) {
@@ -59,6 +85,10 @@ final class BubbleRenderer {
         attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
         attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         guard let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
+        descriptor.vertexFunction = library.makeFunction(name: "water_vertex")
+        descriptor.fragmentFunction = library.makeFunction(name: "water_fragment")
+        guard let waterPipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
+        self.waterPipeline = waterPipeline
         self.device = device
         self.queue = queue
         self.pipeline = pipeline
@@ -87,12 +117,14 @@ final class BubbleRenderer {
     }
 
     func draw(
-        _ instances: [Instance], uniforms: Uniforms, descriptor: MTLRenderPassDescriptor, drawable: MTLDrawable?,
-        wait: Bool = false
+        _ instances: [Instance], water: Water? = nil, uniforms: Uniforms, descriptor: MTLRenderPassDescriptor,
+        drawable: MTLDrawable?, wait: Bool = false
     ) {
         guard let commands = queue.makeCommandBuffer(),
             let encoder = commands.makeRenderCommandEncoder(descriptor: descriptor)
         else { return }
+        var uniforms = uniforms
+        let under = water.map { min(max($0.under, 0), instances.count) } ?? instances.count
         if !instances.isEmpty {
             if instances.count > capacity {
                 capacity = max(instances.count * 2, 1024)
@@ -100,14 +132,33 @@ final class BubbleRenderer {
             }
             if let buffer {
                 instances.withUnsafeBytes { buffer.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
-                var uniforms = uniforms
-                encoder.setRenderPipelineState(pipeline)
-                encoder.setVertexBuffer(buffer, offset: 0, index: 0)
-                encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
-                encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
-                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
             }
         }
+        func bubbles(from: Int, count: Int) {
+            guard count > 0, let buffer else { return }
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count, baseInstance: from)
+        }
+        bubbles(from: 0, count: under)
+        if let water, !water.blobs.isEmpty {
+            if blobBuffer == nil {
+                blobBuffer = device.makeBuffer(length: Self.blobLimit * MemoryLayout<Blob>.stride, options: .storageModeShared)
+            }
+            if let blobBuffer {
+                let blobs = Array(water.blobs.prefix(Self.blobLimit))
+                blobs.withUnsafeBytes { blobBuffer.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+                var settings = WaterUniforms(count: Int32(blobs.count), blend: water.blend)
+                encoder.setRenderPipelineState(waterPipeline)
+                encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+                encoder.setFragmentBuffer(blobBuffer, offset: 0, index: 2)
+                encoder.setFragmentBytes(&settings, length: MemoryLayout<WaterUniforms>.stride, index: 3)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            }
+        }
+        bubbles(from: under, count: instances.count - under)
         encoder.endEncoding()
         if let drawable { commands.present(drawable) }
         commands.commit()

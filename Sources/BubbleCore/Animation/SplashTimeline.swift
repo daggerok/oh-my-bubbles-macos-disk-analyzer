@@ -11,10 +11,19 @@ public enum SplashTimeline {
     /// A drop is this part of the bubble it becomes
     public static let dropSize: Float = 0.3
 
+    /// Until this moment the water is one body drawn as metaballs (the clicked bubble and the drops, joined by a
+    /// smooth union); after it every drop is a bubble of its own
+    public static let handover: Float = 0.7
+    /// How many children are drops of the water; the rest simply fade in
+    public static let dropLimit = 64
+
     public struct Mass: Equatable, Sendable {
         /// 0 the bubble as it was, 1 covering the window
         public var grow: Float
-        public var alpha: Float
+        /// 0 the whole body, 1 drained away: the water runs off to the middle and leaves the drops behind
+        public var drain: Float
+        /// How far two bodies of water reach for each other, in level units (the smooth union); 0 none
+        public var blend: Float
         /// How wavy the rim is, 0...1
         public var wobble: Float
         /// 0 the label and the look of the bubble, 1 a plain body of water
@@ -38,13 +47,15 @@ public enum SplashTimeline {
         public var alpha: Float
     }
 
-    /// The clicked bubble: grows until 0.45, fades from 0.35 to 0.7 while the drops take over
+    /// The clicked bubble: grows until 0.45, then drains away until `handover` while the drops pinch off from it
     public static func mass(_ u: Float) -> Mass {
-        let grow = easeInOut(u / 0.45)
-        return Mass(
-            grow: grow, alpha: 1 - smooth(0.35, 0.7, u), wobble: smooth(0, 0.15, u) * (1 - smooth(0.6, 0.7, u)),
-            plain: smooth(0, 0.2, u))
+        Mass(
+            grow: easeInOut(u / 0.45), drain: smooth(0.42, handover - 0.02, u), blend: 0.45 * (1 - smooth(0.56, handover, u)),
+            wobble: smooth(0, 0.15, u), plain: smooth(0, 0.2, u))
     }
+
+    /// The ring of a drop comes once it is a bubble of its own
+    public static func ring(_ u: Float) -> Float { smooth(handover, 0.85, u) }
 
     /// A child of the opened folder. `delay` 0 for the biggest up to `stagger` for the smallest
     public static func drop(_ u: Float, delay: Float) -> Drop {

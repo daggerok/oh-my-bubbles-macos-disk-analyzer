@@ -89,9 +89,18 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         var parentAt: [UInt64: SpriteState]
         var childAt: [UInt64: SpriteState]
         var delay: [UInt64: Float]
+        /// The biggest children: bodies of the water until the handover; the rest fade in as plain bubbles
+        var drops: Set<UInt64>
         var water: SIMD4<Float>
     }
     private var splash: Splash?
+    /// The water of the frame being drawn, when a splash is on its first part
+    private var water: BubbleRenderer.Water?
+    /// How far the selection ring of a bubble has come, 0...1, and the kind of ring it is (it keeps the kind while
+    /// it goes away). No entry: fully there for a selected bubble, nothing for the others
+    private var selectAmount: [UInt64: Float] = [:]
+    private var selectKind: [UInt64: Float] = [:]
+    private var selectTargets: Set<UInt64> = []
     private static let ghostBit: UInt64 = 1 << 62
     private let epoch = CACurrentMediaTime()
 
@@ -178,6 +187,23 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         let previous = Dictionary(sprites.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var targets: [UInt64: SpriteState] = [:]
         for sprite in scene.sprites { targets[sprite.id] = SpriteState(x: sprite.x, y: sprite.y, r: sprite.r, alpha: 1) }
+        // a bubble that was on screen and got selected gets its ring animated in; one that arrives selected has it
+        selectTargets = []
+        for sprite in scene.sprites where sprite.mark != 0 {
+            selectTargets.insert(sprite.id)
+            selectKind[sprite.id] = sprite.mark
+            if let before = previous[sprite.id], before.mark == 0, selectAmount[sprite.id] == nil, animated, scene.place == place {
+                selectAmount[sprite.id] = 0
+            }
+        }
+        for sprite in scene.sprites where sprite.mark == 0 {
+            if let before = previous[sprite.id], before.mark != 0, selectAmount[sprite.id] == nil, animated, scene.place == place {
+                selectAmount[sprite.id] = 1
+            }
+        }
+        selectAmount = selectAmount.filter { targets[$0.key] != nil }
+        selectKind = selectKind.filter { selectTargets.contains($0.key) || selectAmount[$0.key] != nil }
+        if !selectAmount.isEmpty { wake() }
 
         if var running = splash, scene.place == place, animated, animationLength > 0 {
             // the same place got fresher numbers while its splash is on the way: the splash goes on with them
@@ -186,6 +212,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             if running.entering {
                 let children = scene.sprites.filter { $0.layer == .bubble }
                 running.childAt = real
+                running.drops = Self.biggest(children, at: real)
                 running.delay = Dictionary(
                     zip(children.map(\.id), SplashTimeline.delays(radii: children.map(\.r))), uniquingKeysWith: { first, _ in first })
             } else if let mass = real[running.massID], mass.r > 0 {
@@ -320,6 +347,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         splash = Splash(
             entering: entering, massID: massID, massAt: massAt, cover: cover, zoom: Zoom(from: massAt, to: cover), ghosts: ghosts,
             parentAt: parentAt, childAt: childAt, delay: Dictionary(zip(children.map(\.id), delays), uniquingKeysWith: { first, _ in first }),
+            drops: Self.biggest(children, at: childAt),
             water: water)
         sprites = scene.sprites
         leaving = []
@@ -332,6 +360,10 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         animationStart = CACurrentMediaTime()
         lastFrame = 0
         updatePace()
+    }
+
+    private static func biggest(_ children: [Sprite], at: [UInt64: SpriteState]) -> Set<UInt64> {
+        Set(children.sorted { (at[$0.id]?.r ?? 0) > (at[$1.id]?.r ?? 0) }.prefix(SplashTimeline.dropLimit).map(\.id))
     }
 
     private func prepareLabels() {
@@ -397,7 +429,15 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             hoverAmount[id] = next > 0 ? next : nil
             if next != target { hoverMoving = true }
         }
+        for (id, current) in selectAmount {
+            let target: Float = selectTargets.contains(id) ? 1 : 0
+            let pace = step * 0.7
+            let next = reduceMotion ? target : (target > current ? min(current + pace, target) : max(current - pace, target))
+            selectAmount[id] = next == target ? nil : next
+            if next != target { hoverMoving = true } else if target == 0 { selectKind[id] = nil }
+        }
         instances.removeAll(keepingCapacity: true)
+        water = nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if let splash, animationLength > 0 {
@@ -424,7 +464,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             viewport: SIMD2(Float(bounds.width), Float(bounds.height)), origin: SIMD2(Float(origin.x), Float(origin.y)),
             scale: Float(scale), pixels: Float(window?.backingScaleFactor ?? 2), time: Float(time - epoch),
             accent: accent, focus: focusColor)
-        renderer.draw(instances, uniforms: uniforms, descriptor: descriptor, drawable: view.currentDrawable)
+        renderer.draw(instances, water: water, uniforms: uniforms, descriptor: descriptor, drawable: view.currentDrawable)
     }
 
     private func label(_ sprite: Sprite, _ state: SpriteState, reference: Float, alpha: Float, scale: CGFloat) {
@@ -443,9 +483,9 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             params: SIMD4(
                 sprite.style.rawValue, sprite.style == .gauge ? sprite.gauge : (hoverAmount[sprite.id] ?? 0), sprite.ringWidth,
                 (lit ? 1 : 0) + (sprite.pulse && !reduceMotion && !leaving.contains(sprite.id) ? 2 : 0)
-                    + (leaving.contains(sprite.id) ? 0 : sprite.mark)
+                    + (leaving.contains(sprite.id) ? 0 : (sprite.mark != 0 ? sprite.mark : (selectAmount[sprite.id] != nil ? selectKind[sprite.id] ?? 0 : 0)))
                     + (sprite.id == focused && sprite.layer == .bubble && !leaving.contains(sprite.id) ? 16 : 0)),
-            extra: SIMD4(wobble, 0, 0, 0)))
+            extra: SIMD4(wobble, selectAmount[sprite.id] ?? 1, 0, 0)))
     }
 
     /// One frame of the splash at `u`: 0 the parent level, 1 the opened folder
@@ -465,14 +505,27 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
             }
         }
         pushedOut(.bubble)
+        // the first part of the way is water: the clicked bubble and the biggest children are bodies of one field
+        let flowing = u < SplashTimeline.handover
+        var body = BubbleRenderer.Water(blend: mass.blend, under: instances.count)
         if var sprite = parents.first(where: { $0.id == splash.massID }) {
             var state = splash.massAt.mixed(with: splash.cover, mass.grow)
-            state.alpha = splash.massAt.alpha * mass.alpha
+            state.r *= 1 - mass.drain
+            state.alpha = splash.massAt.alpha
             if !splash.entering { now[sprite.id] = state }
             label(sprite, state, reference: splash.massAt.r, alpha: state.alpha * (1 - mass.plain), scale: scale)
             sprite.fill.w += (1 - sprite.fill.w) * mass.plain
             sprite.ring.w *= 1 - mass.plain
-            emit(sprite, state, wobble: mass.wobble)
+            if flowing, state.r > 0 {
+                var color = sprite.fill
+                color.w *= state.alpha
+                body.blobs.append(BubbleRenderer.Blob(center: SIMD2(state.x, state.y), radius: state.r, wobble: mass.wobble, color: color))
+                // what makes it a bubble (ring, gauge) melts away over the water in the first moments
+                if sprite.ring.w > 0.003 {
+                    sprite.fill.w = 0
+                    emit(sprite, state, wobble: mass.wobble)
+                }
+            }
         }
         // what was inside the clicked bubble (the preview of its children) goes with it
         pushedOut(.preview)
@@ -488,16 +541,30 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
                 state.alpha = at.alpha * drop.alpha
                 wobble = drop.wobble * 0.7
                 label(sprite, state, reference: at.r, alpha: state.alpha * drop.label, scale: scale)
-                var water = splash.water
-                water.w = sprite.fill.w
-                sprite.fill = water + (sprite.fill - water) * drop.tint
-                sprite.ring.w *= drop.tint
+                sprite.fill = splash.water + (sprite.fill - splash.water) * drop.tint
+                if splash.entering { now[sprite.id] = state }
+                if splash.drops.contains(sprite.id) {
+                    if flowing {
+                        // a drop of the water: no bubble of its own yet
+                        if state.r > 0 {
+                            var color = sprite.fill
+                            color.w *= at.alpha
+                            body.blobs.append(BubbleRenderer.Blob(center: SIMD2(state.x, state.y), radius: state.r, wobble: wobble, color: color))
+                        }
+                        continue
+                    }
+                    state.alpha = at.alpha
+                    sprite.ring.w *= SplashTimeline.ring(u)
+                } else {
+                    sprite.ring.w *= drop.tint
+                }
             } else {
                 state.alpha = at.alpha * late
+                if splash.entering { now[sprite.id] = state }
             }
-            if splash.entering { now[sprite.id] = state }
             emit(sprite, state, wobble: wobble)
         }
+        if flowing, !body.blobs.isEmpty { water = body }
     }
 
     var isAnimating: Bool { animationLength > 0 }

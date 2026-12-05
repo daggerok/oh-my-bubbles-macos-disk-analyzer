@@ -13,8 +13,9 @@ enum Shaders {
         float4 ring;     // ring color
         float4 params;   // x style, y gauge fraction, z ring width in points,
                          // w 1 hovered + 2 still being scanned + 4 selected + 8 partly selected + 16 keyboard focus
-        float4 extra;    // x how wavy the rim is, 0...1
+        float4 extra;    // x how wavy the rim is, 0...1; y how far the selection ring has come, 0...1
     };
+
 
     struct Uniforms {
         float2 viewport; // points
@@ -36,7 +37,67 @@ enum Shaders {
         float4 ring;
         float4 params;
         float wobble;
+        float select;
     };
+
+    struct Blob {
+        float2 center;   // level units
+        float radius;
+        float wobble;
+        float4 color;
+    };
+
+    struct WaterUniforms {
+        int count;
+        float blend;     // reach of the smooth union, level units
+        float2 unused;
+    };
+
+    struct WaterFragment {
+        float4 position [[position]];
+    };
+
+    static float waves(float2 local, float time) {
+        float angle = atan2(local.y, local.x);
+        return 0.035 * sin(angle * 5.0 + time * 7.0) + 0.022 * sin(angle * 9.0 - time * 5.0)
+            + 0.012 * sin(angle * 14.0 + time * 11.0);
+    }
+
+    vertex WaterFragment water_vertex(uint vertexID [[vertex_id]]) {
+        // one triangle that covers the window
+        WaterFragment out;
+        out.position = float4(float(vertexID == 1) * 4.0 - 1.0, float(vertexID == 2) * 4.0 - 1.0, 0.0, 1.0);
+        return out;
+    }
+
+    // The water of a splash: every blob is a circle given by its distance field, joined by a smooth minimum, so two
+    // bodies that come close grow a bridge and a body that leaves pinches off. The color follows the nearest body
+    fragment float4 water_fragment(WaterFragment in [[stage_in]], constant Uniforms &uniforms [[buffer(1)]],
+                                   const device Blob *blobs [[buffer(2)]], constant WaterUniforms &water [[buffer(3)]]) {
+        float2 point = (in.position.xy / uniforms.pixels - uniforms.origin) / uniforms.scale;
+        float reach = max(water.blend, 0.0001);
+        float distance = 1000.0;
+        float4 color = float4(0.0);
+        for (int index = 0; index < water.count; index++) {
+            Blob blob = blobs[index];
+            float2 local = point - blob.center;
+            float radius = blob.radius;
+            if (blob.wobble > 0.0) { radius *= 1.0 + blob.wobble * waves(local, uniforms.time); }
+            float own = length(local) - radius;
+            if (index == 0) {
+                distance = own;
+                color = blob.color;
+                continue;
+            }
+            float share = clamp(0.5 + 0.5 * (distance - own) / reach, 0.0, 1.0);
+            distance = mix(distance, own, share) - reach * share * (1.0 - share);
+            color = mix(color, blob.color, share);
+        }
+        float cover = clamp(0.5 - distance * uniforms.scale * uniforms.pixels, 0.0, 1.0);
+        if (cover <= 0.0) { discard_fragment(); }
+        float alpha = color.a * cover;
+        return float4(color.rgb * alpha, alpha);
+    }
 
     vertex Fragment bubble_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
                                   const device Instance *instances [[buffer(0)]],
@@ -58,6 +119,7 @@ enum Shaders {
         out.ring = instance.ring;
         out.params = instance.params;
         out.wobble = instance.extra.x;
+        out.select = instance.extra.y;
         return out;
     }
 
@@ -65,9 +127,7 @@ enum Shaders {
         float edge = in.radius;
         if (in.wobble > 0.0) {
             // water: the rim waves around the circle and never stands still
-            float angle = atan2(in.local.y, in.local.x);
-            edge *= 1.0 + in.wobble * (0.035 * sin(angle * 5.0 + uniforms.time * 7.0)
-                + 0.022 * sin(angle * 9.0 - uniforms.time * 5.0) + 0.012 * sin(angle * 14.0 + uniforms.time * 11.0));
+            edge *= 1.0 + in.wobble * waves(in.local, uniforms.time);
         }
         float distance = length(in.local) - edge;
         float disc = clamp(0.5 - distance * uniforms.pixels, 0.0, 1.0);
@@ -99,14 +159,15 @@ enum Shaders {
         if (style != 4 && style != 1) { fill.rgb = mix(fill.rgb, float3(1.0), hovered * 0.10); }
         ring.a = mix(ring.a, 1.0, pulse * 0.5);
         // selected: tinted with the accent color
-        if ((marks & 4) != 0) { fill.rgb = mix(fill.rgb, uniforms.accent.rgb, 0.3); }
+        if ((marks & 4) != 0) { fill.rgb = mix(fill.rgb, uniforms.accent.rgb, 0.3 * in.select); }
         float ringAmount = band * ring.a;
         float3 color = mix(fill.rgb, ring.rgb, ringAmount);
         float cover = mix(fill.a, 1.0, ringAmount);
         if ((marks & 12) != 0) {
             // selected: a solid accent ring; partly selected: the same ring dashed
-            float wide = min(3.0, in.radius * 0.5);
-            float chosen = clamp(0.5 + (distance + wide) * uniforms.pixels, 0.0, 1.0);
+            // the ring comes in from the edge: it starts wide and faint and settles
+            float wide = min(3.0 + 5.0 * (1.0 - in.select), in.radius * 0.5);
+            float chosen = clamp(0.5 + (distance + wide) * uniforms.pixels, 0.0, 1.0) * in.select;
             if ((marks & 8) != 0) {
                 float angle = atan2(in.local.y, in.local.x) / 6.2831853;
                 float dashes = max(6.0, floor(in.radius * 6.2831853 / 14.0));
