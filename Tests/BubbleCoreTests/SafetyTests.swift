@@ -122,6 +122,33 @@ private let MB: Int64 = 1 << 20
         }
     }
 
+    @Test func onlyTheListOfAFolderReadAgainKeepsWhatLiesDeeper() {
+        let tree = sample()
+        // a/ read again without going into deep/: x grew to 4 MB, a new file n of 1 MB, deep is a stub with the same id
+        var again = TreeBuilder(tree: FileTree(rootPath: "/root/a", rootName: "a"))
+        let listed = again.commit(directory: 0, batch: batch([("x", file(2, 4 * MB)), ("n", file(9, MB)), ("deep", folder(11))]))
+        again.skip(directory: listed[0].node, flag: .locked)
+        again.finish(at: 200)
+        let result = tree.replacing(tree.resolve(["a"]).node, with: again.tree, keeping: ["deep"])
+        #expect(result.stale.isEmpty)
+        check(result.tree)
+        #expect(result.tree.size[0] == 19 * MB)
+        let deep = result.tree.resolve(["a", "deep"])
+        #expect(deep.matched == 2 && result.tree.size[Int(deep.node)] == 5 * MB)
+        #expect(!result.tree.flags(of: deep.node).contains(.locked))
+        #expect(result.tree.resolve(["a", "deep", "y"]).matched == 3)
+        #expect(result.tree.resolve(["a", "n"]).matched == 2)
+
+        // the same name, another folder (id 77): reported as stale, its old content is not kept
+        var other = TreeBuilder(tree: FileTree(rootPath: "/root/a", rootName: "a"))
+        let second = other.commit(directory: 0, batch: batch([("x", file(2, 3 * MB)), ("deep", folder(77))]))
+        other.skip(directory: second[0].node, flag: .locked)
+        other.finish(at: 300)
+        let changed = tree.replacing(tree.resolve(["a"]).node, with: other.tree, keeping: ["deep"])
+        #expect(changed.stale == ["deep"])
+        #expect(changed.tree.resolve(["a", "deep", "y"]).matched == 2)
+    }
+
     @Test func aFolderReadAgainReplacesItsSubtree() {
         let tree = sample()
         var again = TreeBuilder(tree: FileTree(rootPath: "/root/a", rootName: "a"))

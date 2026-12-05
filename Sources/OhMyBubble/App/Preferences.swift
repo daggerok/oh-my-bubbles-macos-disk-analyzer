@@ -42,6 +42,17 @@ enum Preferences {
         set { store.set(newValue, forKey: "permanent") }
     }
 
+    /// Changes on the disk show by themselves (FSEvents), also those made while the app was closed
+    static var keepsFresh: Bool {
+        get { store.object(forKey: "keepsFresh") == nil ? true : store.bool(forKey: "keepsFresh") }
+        set { store.set(newValue, forKey: "keepsFresh") }
+    }
+
+    static var showsList: Bool {
+        get { store.bool(forKey: "showsList") }
+        set { store.set(newValue, forKey: "showsList") }
+    }
+
     static var showsActivity: Bool {
         get { store.bool(forKey: "showsActivity") }
         set { store.set(newValue, forKey: "showsActivity") }
@@ -128,7 +139,15 @@ struct LaunchOptions {
             case "--demo":
                 options.demo = value()
                 options.dryRun = options.demo != "remove" && options.demo != "select-remove"
-            default: break
+            default:
+                let argument = arguments[index]
+                if argument.hasPrefix("-") {
+                    // a setting given the AppKit way ("-theme dark"): its value is not a folder
+                    if index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") { index += 1 }
+                } else if options.root == nil {
+                    // `ohmybubbles ~/Downloads`: that folder instead of the disk
+                    options.root = argument
+                }
             }
             index += 1
         }

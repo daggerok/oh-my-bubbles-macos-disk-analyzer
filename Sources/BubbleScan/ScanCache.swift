@@ -36,6 +36,19 @@ public struct ScanCache: Sendable {
         return tree
     }
 
+    /// The file system event the cached picture is true up to: the next launch asks only for what changed since
+    public func saveEvent(_ id: UInt64, volumeUUID: String) {
+        try? Data("\(id)".utf8).write(to: eventFile(volumeUUID: volumeUUID), options: .atomic)
+    }
+
+    public func loadEvent(volumeUUID: String) -> UInt64? {
+        (try? String(contentsOf: eventFile(volumeUUID: volumeUUID), encoding: .utf8)).flatMap { UInt64($0) }.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    private func eventFile(volumeUUID: String) -> URL {
+        folder.appending(path: "event-\(volumeUUID.isEmpty ? "folder" : volumeUUID).txt")
+    }
+
     public func clear() {
         try? FileManager.default.removeItem(at: folder)
     }

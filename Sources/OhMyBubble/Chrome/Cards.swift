@@ -140,6 +140,8 @@ struct SettingsView: View {
     @Bindable var state: AppState
     @State private var threads = Preferences.threads
     @State private var cleared = false
+    @State private var language = Strings.Language(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .system
+    private let started = Strings.Language(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .system
 
     var body: some View {
         Form {
@@ -148,6 +150,21 @@ struct SettingsView: View {
                 Text("Light").tag(Preferences.Theme.light)
                 Text("Dark").tag(Preferences.Theme.dark)
             }
+            Picker(tr("Language"), selection: $language) {
+                Text(tr("Like the system")).tag(Strings.Language.system)
+                Text("English").tag(Strings.Language.english)
+                Text("Русский").tag(Strings.Language.russian)
+            }
+            .onChange(of: language) { UserDefaults.standard.set(language.rawValue, forKey: "language") }
+            if language != started {
+                Text(tr("The language changes the next time the app starts"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Toggle(tr("Follow changes on the disk"), isOn: $state.keepsFresh)
+            Text(tr("New, changed and removed files show by themselves, also those from the time the app was closed. Off: the picture changes only when you scan"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Picker("Bubbles per level", selection: $state.bubbleLimit) {
                 ForEach([100, 250, 500, 1000], id: \.self) { Text("\($0)").tag($0) }
             }

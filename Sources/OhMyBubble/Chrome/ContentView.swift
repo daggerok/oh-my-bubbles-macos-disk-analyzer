@@ -35,13 +35,27 @@ struct ContentView: View {
                         .padding(.bottom, WindowFit.bottomBar + 26)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
+                if state.showsList, state.location != .disk, state.card == .none {
+                    ListPanel(state: state)
+                        .padding(.top, 8)
+                        .padding(.trailing, 10)
+                        .padding(.bottom, WindowFit.bottomBar + 10 + (state.selection.isEmpty ? 0 : 44))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+                if state.showsSearch {
+                    SearchPanel(state: state)
+                        .padding(.top, 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 if !state.hasMetal {
                     Text("This Mac has no Metal device, the bubbles cannot be drawn")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             VStack(spacing: 0) {
-                if state.showsActivity, state.scanning || state.justFinished {
+                if state.showsActivity, state.scanningLoud || state.justFinished {
                     ActivityPanel(state: state)
                         .padding(.horizontal, 10)
                         .padding(.bottom, 8)
@@ -61,7 +75,7 @@ struct ContentView: View {
                 BottomBar(state: state)
                     .background(.bar)
             }
-            .animation(.easeOut(duration: 0.2), value: state.showsActivity && (state.scanning || state.justFinished))
+            .animation(.easeOut(duration: 0.2), value: state.showsActivity && (state.scanningLoud || state.justFinished))
             .animation(.easeOut(duration: 0.2), value: state.selection.isEmpty)
         }
         .toolbar {
@@ -95,6 +109,10 @@ struct ContentView: View {
                     Image(systemName: "arrow.up.arrow.down")
                 }
                 .help("Who sits in the middle")
+                Button { state.toggleSearch() } label: { Image(systemName: "magnifyingglass") }
+                    .help(tr("Find by name in this folder (Cmd-F)"))
+                Button { state.showsList.toggle() } label: { Image(systemName: "list.bullet") }
+                    .help(tr("The folder as a list (Cmd-Option-L)"))
                 Button { state.rescan() } label: { Image(systemName: "arrow.clockwise") }
                     .disabled(state.card != .none)
                     .help(state.location.path.isEmpty ? "Scan the disk again (Cmd-R)" : "Read this folder again (Cmd-R)")
@@ -105,6 +123,14 @@ struct ContentView: View {
             RemovalSheet(state: state, request: state.removal ?? request)
         }
         .animation(.easeOut(duration: 0.15), value: state.toast)
+        .animation(.easeOut(duration: 0.2), value: state.showsList)
+        .animation(.easeOut(duration: 0.15), value: state.showsSearch)
+        .dropDestination(for: URL.self) { urls, _ in
+            // a folder dropped on the window opens as bubbles in a window of its own
+            let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            for folder in folders.prefix(3) { state.openFolder(folder.path(percentEncoded: false)) }
+            return !folders.isEmpty
+        }
         .task { state.start() }
     }
 }
@@ -184,9 +210,9 @@ struct BottomBar: View {
                 state.showsActivity.toggle()
             } label: {
                 HStack(spacing: 8) {
-                    if state.scanning { ProgressView().controlSize(.small) }
+                    if state.scanningLoud { ProgressView().controlSize(.small) }
                     Text(status).foregroundStyle(.secondary).lineLimit(1).fixedSize().layoutPriority(1)
-                    if state.scanning {
+                    if state.scanningLoud {
                         Text(state.currentFolder)
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
@@ -198,8 +224,8 @@ struct BottomBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(state.scanning ? "Show what every scanner thread is reading" : "")
-            if state.scanning {
+            .help(state.scanningLoud ? "Show what every scanner thread is reading" : "")
+            if state.scanningLoud {
                 Button("Stop") { state.stopScan() }
                     .controlSize(.small)
                     .help("Stop the scan and keep what was read")
@@ -222,10 +248,11 @@ struct BottomBar: View {
 
     private var status: String {
         if state.card != .none { return "Waiting for your answer" }
-        if state.scanning, let scope = state.scope {
+        if state.catchingUp, let scanned = state.scannedAt { return tr("Showing scan from %@ · checking what changed...", ago(scanned)) }
+        if state.scanningLoud, let scope = state.scope {
             return "Reading \(state.shortPath(PathDisplay.join(state.rootPath, scope))) again... \(state.progressText)"
         }
-        if state.scanning {
+        if state.scanningLoud {
             if let scanned = state.scannedAt { return "Showing scan from \(ago(scanned)) · refreshing... \(state.progressText)" }
             return "Scanning... \(state.progressText)"
         }
@@ -234,6 +261,7 @@ struct BottomBar: View {
             return "Scan stopped · the picture is partial"
         }
         if state.justFinished { return "Up to date" }
+        if state.isLive, state.cached != nil { return tr("Up to date · changes on the disk show by themselves") }
         if let scanned = state.scannedAt { return "Scanned \(ago(scanned))" }
         return ""
     }

@@ -41,7 +41,18 @@ struct OhMyBubbleApp: App {
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Divider()
             }
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) {
+                Button(tr("Scan Folder...")) { state.chooseFolder() }
+                    .keyboardShortcut("o", modifiers: .command)
+            }
+            CommandGroup(after: .textEditing) {
+                Button(tr("Find by Name")) { state.toggleSearch() }
+                    .keyboardShortcut("f", modifiers: .command)
+            }
+            CommandGroup(after: .sidebar) {
+                Button(state.showsList ? tr("Hide List") : tr("Show List")) { state.showsList.toggle() }
+                    .keyboardShortcut("l", modifiers: [.command, .option])
+            }
             CommandGroup(after: .windowSize) {
                 Button("Fit to Bubble") { WindowFit.fit(state.canvas) }
                     .keyboardShortcut("0", modifiers: [.command, .option])
