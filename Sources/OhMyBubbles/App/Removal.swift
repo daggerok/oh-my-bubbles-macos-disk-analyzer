@@ -98,6 +98,7 @@ extension AppState {
         let root = rootPath
         let freeBefore = Self.freeBytes(at: root)
         Task {
+            pauseDuplicates()
             let outcomes = await Task.detached { remover.remove(items, mode: mode) }.value
             let done = outcomes.filter { $0.error == nil }
             let size = done.reduce(0) { $0 + $1.size }
@@ -249,6 +250,11 @@ extension AppState {
                 showsSearch = true
                 searchText = "main"
             case "settings": break // the window opens in ContentView
+            case "duplicates":
+                findDuplicates(force: true)
+                try? await Task.sleep(for: .seconds(2))
+                showsDuplicates = true
+                if let first = duplicates.first { selectOthers(of: first) }
             case "suggest":
                 findSuggestions()
                 try? await Task.sleep(for: .seconds(1))

@@ -58,6 +58,11 @@ enum Preferences {
         set { write(newValue, forKey: "limitedMode") }
     }
 
+    static var looksForDuplicates: Bool {
+        get { store.object(forKey: "looksForDuplicates") == nil ? true : store.bool(forKey: "looksForDuplicates") }
+        set { write(newValue, forKey: "looksForDuplicates") }
+    }
+
     static var preselectSafe: Bool {
         get { store.bool(forKey: "preselectSafe") }
         set { write(newValue, forKey: "preselectSafe") }

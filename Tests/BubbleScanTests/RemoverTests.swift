@@ -259,4 +259,62 @@ import Testing
         IdentityMigrator.apply(.move(from: fixture.path + "/Caches/old", to: fixture.path + "/Caches/new"))
         #expect(FileManager.default.fileExists(atPath: fixture.path + "/Caches/new/scan.bin"))
     }
+
+    /// A made-up folder: two real copies, a hard link and a clone of the first, a file of the same size with other
+    /// bytes, and one that differs only in the middle
+    private func twins(_ fixture: Fixture) throws -> [DuplicateFile] {
+        let size = 3 << 20
+        let first = try fixture.write("a/photo.bin", bytes: size)
+        let data = try Data(contentsOf: first)
+        try fixture.folder("b")
+        try data.write(to: fixture.url("b/copy.bin"))
+        #expect(link(fixture.path + "/a/photo.bin", fixture.path + "/b/link.bin") == 0)
+        #expect(clonefile(fixture.path + "/a/photo.bin", fixture.path + "/b/clone.bin", 0) == 0)
+        try fixture.write("b/other.bin", bytes: size)
+        var middle = data
+        middle[size / 2] = middle[size / 2] &+ 1
+        try middle.write(to: fixture.url("b/middle.bin"))
+        return try ["a/photo.bin", "b/copy.bin", "b/link.bin", "b/clone.bin", "b/other.bin", "b/middle.bin"].map { path in
+            var info = stat()
+            #expect(stat(fixture.path + "/" + path, &info) == 0)
+            return DuplicateFile(path: path.split(separator: "/").map(String.init), fileID: UInt64(info.st_ino), logical: Int64(info.st_size), mtime: UInt32(info.st_mtimespec.tv_sec))
+        }
+    }
+
+    @Test func duplicatesAreFoundByContentAndSharedStorageIsNotCounted() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let files = try twins(fixture)
+        let result = try #require(DuplicateScanner.run(root: fixture.path, candidates: [files], cache: HashCache(), cancelled: Locked(false)) { _ in })
+        #expect(result.groups.count == 1)
+        let group = result.groups[0]
+        #expect(Set(group.files.map(\.name)) == ["photo.bin", "copy.bin", "link.bin", "clone.bin"])
+        // the hard link and the clone share the space of the first file: only the real copy frees anything
+        #expect(group.storages == 2)
+        #expect(group.reclaimable == 3 << 20)
+        // the second pass reads nothing: every hash is in the cache
+        #expect(result.cache.entries.count == 5)
+        let again = try #require(DuplicateScanner.run(root: fixture.path, candidates: [files], cache: result.cache, cancelled: Locked(false)) { _ in })
+        #expect(again.groups == result.groups)
+        // stopped: no answer, nothing half-done is shown
+        #expect(DuplicateScanner.run(root: fixture.path, candidates: [files], cache: HashCache(), cancelled: Locked(true)) { _ in } == nil)
+    }
+
+    @Test func aCopyBecomesACloneOnlyWhenTheBytesAreTheSame() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try twins(fixture)
+        let keeper = fixture.path + "/a/photo.bin"
+        let copy = fixture.path + "/b/copy.bin"
+        let before = try Data(contentsOf: URL(filePath: copy))
+        #expect(FileHasher.storage(path: copy, size: 3 << 20) != FileHasher.storage(path: keeper, size: 3 << 20))
+        try CloneMerger.replace(copy: copy, withCloneOf: keeper)
+        #expect(try Data(contentsOf: URL(filePath: copy)) == before)
+        #expect(FileHasher.storage(path: copy, size: 3 << 20) == FileHasher.storage(path: keeper, size: 3 << 20))
+        // other bytes: refused, the file is untouched, nothing is left next to it
+        let other = try Data(contentsOf: fixture.url("b/middle.bin"))
+        #expect(throws: CloneMerger.Failure.differs) { try CloneMerger.replace(copy: fixture.path + "/b/middle.bin", withCloneOf: keeper) }
+        #expect(try Data(contentsOf: fixture.url("b/middle.bin")) == other)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.path + "/b").count == 5)
+    }
 }

@@ -76,6 +76,23 @@ there: a check box puts the row into the normal selection, and Remove asks twice
 - Each row has a second line with the technical name and the path, and "Show on the picture"
 - Settings -> Removal -> "Preselect safe items" checks the safe rows when the panel opens. It is off unless you turn it on
 
+## Duplicates
+
+After a scan the app quietly looks for files with the same content (1 MB or more). It only reads, at low priority,
+and steps aside for a scan or a removal
+
+- The toolbar shows "Duplicates: 14 GB in 230 groups" once there is 100 MB or more to win; click it, or Cmd-Option-D
+- Each group says "5 copies of IMG_001.jpg - keep one and free 3.2 GB" with the path and date of every copy
+- Pick which copy stays: the newest, the oldest, the one with the shortest path, or click the circle of a copy
+- "Select the others" puts the rest into the normal selection; Remove asks twice as always. Protected places are
+  never offered
+- "Merge into clones" keeps every copy where it is and lets them share one piece of the disk (APFS clones): the
+  content is compared byte by byte first, nothing is removed
+- Copies that are hard links or clones of each other "already share their space, removing them frees nothing" and
+  are never counted
+- A file with a twin has a second thin edge on the picture; the card of a folder says how much of duplicates lies inside
+- Settings -> Scanning -> "Look for duplicates" turns the search off
+
 ## Settings
 
 Cmd-, opens them. Every choice works at once and is remembered
@@ -83,7 +100,7 @@ Cmd-, opens them. Every choice works at once and is remembered
 - General: language (English or Russian, the whole app follows without a restart), appearance (Auto follows the Mac,
   Light, Dark), colors of the bubbles (Ocean, Sunset, Forest, Mono, Candy - each has a light and a dark set), bubbles
   per level, open at the folder you were in
-- Scanning: scanner threads, follow changes on the disk, limited mode (never asks for Full Disk Access)
+- Scanning: scanner threads, follow changes on the disk, look for duplicates, limited mode (never asks for Full Disk Access)
 - Removal: to the Trash or away for good, preselect safe items in Suggestions
 - Advanced: clear the cache of the last scan, show the removal log in Finder
 
@@ -134,11 +151,10 @@ Cmd-, opens them. Every choice works at once and is remembered
 
 ## Status
 
-Release 1.2 "Suggest": everything above
+Release 1.3 "Duplicates": everything above
 
 | Release | What you get |
 |---|---|
-| 1.3 Duplicates | files you have more than once |
 | 2.0 Quick Look | preview files like Finder |
 | 3.0 Inside archives | see what is inside a zip without unpacking it |
 

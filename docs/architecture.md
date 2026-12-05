@@ -120,3 +120,18 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - The app side (`App/Suggest.swift`) runs the rules off the main thread after every scan and round of changes. The
   panel (`Chrome/SuggestViews.swift`) floats over the canvas; a check box only calls `selection.set`, removal goes the
   usual way through both confirmations
+
+## Duplicates (release 1.3)
+
+- `BubbleCore/Duplicates`: `DuplicateFinder.candidates` takes regular files of 1 MB or more from the scanned tree and
+  groups them by content size; `refine` splits a group by a hash; `DuplicateGroup` knows its storages (hard links and
+  clones of one another count once), what it frees, and which copy stays under a `KeepRule`; `HashCache` knows a file
+  by id, size and time
+- `BubbleScan/DuplicateScanner`: same size -> SHA-256 of the first and last 64 KB -> SHA-256 of the whole file
+  (CryptoKit, read in 1 MB pieces, files on one storage are read once), in parallel at utility priority, stoppable at
+  any file; hashes are kept in `hashes-<volume>.json` of the cache folder
+- `CloneMerger.replace(copy:withCloneOf:)`: byte compare, `clonefile` next to the copy, the copy's own metadata, then
+  one atomic `rename`
+- The app side (`App/Duplicates.swift`) runs the search after a loud scan and at most every ten minutes during quiet
+  rounds, and pauses it when a scan or a removal starts. The panel and the chip float over the canvas; "Select the
+  others" only calls `selection.set`; twins get mark bit 32 in the bubble shader (a second thin edge)

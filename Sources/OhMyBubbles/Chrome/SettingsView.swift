@@ -33,6 +33,8 @@ struct SettingsView: View {
                 .onChange(of: threads) { Preferences.threads = threads }
                 Toggle(tr("Follow changes on the disk"), isOn: $state.keepsFresh)
                 note(tr("New, changed and removed files show by themselves, also those from the time the app was closed. Off: the picture changes only when you scan"))
+                Toggle(tr("Look for duplicates"), isOn: $state.looksForDuplicates)
+                note(tr("After a scan the app quietly compares files of 1 MB or more by content. It only reads, at low priority, and stops for a scan or a removal"))
                 Toggle(tr("Limited mode"), isOn: $state.limitedMode)
                 note(tr("Never asks for Full Disk Access: scans what macOS allows and shows protected folders as locked bubbles. Works from the next scan"))
             }

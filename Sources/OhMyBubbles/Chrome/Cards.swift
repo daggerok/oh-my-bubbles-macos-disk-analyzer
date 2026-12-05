@@ -7,6 +7,8 @@ struct HoverCard: View {
     let limited: Bool
     /// Set for the card of a clicked bubble: it gets the actions
     var state: AppState?
+    /// Bytes of duplicate copies inside this folder, or the size of this file when it has a twin
+    var duplicates: Int64 = 0
 
     var body: some View {
         let item = hover.item
@@ -87,6 +89,9 @@ struct HoverCard: View {
         if hover.item.id == LevelItem.syntheticBase + 1 { notes.append(tr("The sealed system volume. Read only, nothing here can be removed")) }
         if hover.item.id == LevelItem.syntheticBase + 2 { notes.append(tr("Swap, Preboot, Recovery and Update volumes of this disk")) }
         if hover.item.id == LevelItem.syntheticBase + 3 { notes.append(tr("Used space no folder accounts for: local snapshots, folders that could not be read, file system data")) }
+        if duplicates > 0 {
+            notes.append(hover.item.isDirectory ? tr("%@ of duplicates inside", ByteFormat.string(duplicates)) : tr("Has a twin with the same content somewhere on this disk: see Duplicates"))
+        }
         if flags.contains(.aggregate) { notes.append(tr("Too small to draw one by one. Click to see them")) }
         if flags.contains(.clone) { notes.append(tr("A clone: it shares its space with other copies of the same data. The space is counted once, at one of the copies")) }
         if flags.contains(.hardLink) { notes.append(tr("A hard link: one of several names of the same file. The space is counted once")) }

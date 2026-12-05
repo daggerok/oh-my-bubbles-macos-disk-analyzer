@@ -97,3 +97,8 @@ public func trn(_ key: String, _ count: Int, shown: String? = nil) -> String {
     if let shown { return String(format: format, shown) }
     return String(format: format, count)
 }
+
+/// The same with several values in the text: the count picks the form, `arguments` fill it in their order
+public func trn(_ key: String, _ count: Int, _ arguments: [CVarArg]) -> String {
+    String(format: Strings.text(key, count: count), arguments: arguments)
+}

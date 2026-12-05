@@ -118,6 +118,29 @@ final class AppState {
     /// What the rules of BubbleCore suggest to remove in the picture on screen
     var suggestions: [SuggestionRow] = []
     var showsSuggestions = false
+    /// Groups of files with the same content, biggest win first
+    var duplicates: [DuplicateGroup] = []
+    var duplicateProgress: DuplicateScanner.Progress?
+    var showsDuplicates = false
+    var keepRule = KeepRule.newest
+    /// Group id -> the path of the copy the user picked to stay
+    var pickedKeepers: [String: [String]] = [:]
+    /// File ids of files that have a twin with its own storage: the canvas marks them
+    @ObservationIgnored var twinIDs = Set<UInt64>()
+    @ObservationIgnored var duplicateToken: Locked<Bool>?
+    @ObservationIgnored var lastDuplicateRun = Date.distantPast
+    @ObservationIgnored var lastRoundQuiet = false
+    var looksForDuplicates: Bool {
+        didSet {
+            Preferences.looksForDuplicates = looksForDuplicates
+            if looksForDuplicates { findDuplicates(force: true) } else {
+                pauseDuplicates()
+                duplicates = []
+                twinIDs = []
+                rebuild(animated: false)
+            }
+        }
+    }
     @ObservationIgnored var suggestRun = 0
     /// "Safe to remove" rows are checked when the panel opens. Off unless the user turns it on
     var preselectSafe: Bool {
@@ -196,6 +219,7 @@ final class AppState {
         opensLastFolder = Preferences.opensLastFolder
         limitedMode = Preferences.limitedMode
         preselectSafe = Preferences.preselectSafe
+        looksForDuplicates = Preferences.looksForDuplicates
         showsActivity = Preferences.showsActivity
         keepsFresh = Preferences.keepsFresh
         showsList = Preferences.showsList
@@ -413,6 +437,7 @@ final class AppState {
     func setLimited(_ value: Bool) { limited = value }
 
     private func startScan(limited: Bool, scope: [String]? = nil, keeps: Set<String>? = nil) {
+        pauseDuplicates()
         self.limited = limited
         self.scope = scope
         scopeKeeps = keeps
@@ -597,6 +622,7 @@ final class AppState {
             applyingEvent = 0
             applyingChanges = []
             let quiet = liveRun
+            lastRoundQuiet = quiet
             liveRun = false
             if isBootDisk { siblings = VolumeInfo.containerVolumes() }
             unsaved = true
@@ -605,7 +631,11 @@ final class AppState {
             if !quiet || Date().timeIntervalSince(lastSave) > 300 { saveCache(tree) }
         }
         refreshSelection(with: tree)
-        if nothingQueued { findSuggestions() }
+        if nothingQueued {
+            findSuggestions()
+            // a loud scan always looks again; quiet rounds at most once in ten minutes
+            findDuplicates(force: !lastRoundQuiet)
+        }
         // the lists of small files may be stale now
         details = [:]
         detailOrder = []
@@ -894,6 +924,7 @@ final class AppState {
                 ring: palette.ring(for: fill), item: index)
             // an item that owns no bytes (a clone counted elsewhere) is better told by its name than by "0 bytes"
             sprite.pulse = scanning && item.flags.contains(.scanning)
+            sprite.twin = !item.isDirectory && twinIDs.contains(item.id)
             var lines = item.size > 0 ? [item.name, ByteFormat.string(item.size)] : [item.name]
             switch selectionState(of: item) {
             case .selected:
