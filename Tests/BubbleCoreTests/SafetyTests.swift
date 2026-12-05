@@ -12,7 +12,7 @@ private let MB: Int64 = 1 << 20
         "/Applications", "/Library", "/Users", "/Users/me", "/Users/me/Library", "/Users/me/Desktop",
         "/Users/me/Documents", "/Users/me/Downloads", "/.Spotlight-V100", "/.fseventsd",
         "/Users/me/.Trash/old", "/Users/me/Applications/Oh my Bubbles.app",
-        "/Users/me/Applications/Oh my Bubbles.app/Contents/MacOS/OhMyBubble", "/Users/me/Applications",
+        "/Users/me/Applications/Oh my Bubbles.app/Contents/MacOS/OhMyBubbles", "/Users/me/Applications",
         "/System/Volumes/Data/Users/me/Library", "/System/Volumes/Data/Applications", "relative/path",
         "/Users/me/Downloads/../Library", "/Users/me/./Downloads",
     ])

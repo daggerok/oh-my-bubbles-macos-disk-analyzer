@@ -3,7 +3,7 @@ import BubbleCore
 import SwiftUI
 
 @main
-struct OhMyBubbleApp: App {
+struct OhMyBubblesApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var state = AppState(options: LaunchOptions.parse(CommandLine.arguments))
 

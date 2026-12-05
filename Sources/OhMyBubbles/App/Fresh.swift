@@ -43,7 +43,7 @@ extension AppState {
         let watcher = ChangeWatcher(root: root, since: since) { [weak self] batch in
             let folders = batch.folders.compactMap { path -> [String]? in
                 guard let components = ChangePlan.components(of: path, root: root, dataVolume: PathDisplay.dataVolume),
-                    !ChangePlan.isNoise(components, bundleID: "io.github.daggerok.ohmybubble")
+                    !ChangePlan.isNoise(components, bundleID: AppIdentity.bundleID)
                 else { return nil }
                 return components
             }

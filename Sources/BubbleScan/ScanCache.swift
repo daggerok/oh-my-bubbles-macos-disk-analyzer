@@ -9,7 +9,7 @@ public struct ScanCache: Sendable {
     public init(folder: URL) { self.folder = folder }
 
     /// ~/Library/Caches/<bundle id>
-    public static func standard(bundleID: String = "io.github.daggerok.ohmybubble") -> ScanCache {
+    public static func standard(bundleID: String = AppIdentity.bundleID) -> ScanCache {
         ScanCache(folder: URL.cachesDirectory.appending(path: bundleID, directoryHint: .isDirectory))
     }
 

@@ -105,7 +105,7 @@ Cmd-, opens them. Every choice works at once and is remembered
   like), anything protected by macOS, files in iCloud that are not on this Mac, the app itself. The card says why
 - Try it safely first: `ohmybubbles --dry-run` shows both dialogs and writes what it would do to the log, nothing
   is touched. The log of every removal is `removals.jsonl` in
-  `~/Library/Application Support/io.github.daggerok.ohmybubble`
+  `~/Library/Application Support/io.github.daggerok.ohmybubbles`
 
 ## What the sizes mean
 
@@ -138,7 +138,7 @@ make icon     # draws the app icon again from scripts/make-icon.swift
 ```
 
 - Swift 6, Swift Package Manager only, no Xcode project and no third-party packages
-- `Sources/BubbleCore` pure logic with the tests, `Sources/BubbleScan` system calls, `Sources/OhMyBubble` the app
+- `Sources/BubbleCore` pure logic with the tests, `Sources/BubbleScan` system calls, `Sources/OhMyBubbles` the app
 - How it is built: `docs/architecture.md` and the measured numbers: `docs/benchmarks.md`
 - Signing with a stable identity keeps the Full Disk Access grant across rebuilds; an ad-hoc signature would lose it
   on every build

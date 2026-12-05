@@ -26,10 +26,10 @@ public struct RemovalLog: Sendable {
 
     public init(folder: String) { self.folder = folder }
 
-    /// ~/Library/Application Support/io.github.daggerok.ohmybubble
+    /// ~/Library/Application Support/io.github.daggerok.ohmybubbles
     public static func standard() -> RemovalLog {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return RemovalLog(folder: base.appending(path: "io.github.daggerok.ohmybubble").path(percentEncoded: false))
+        return RemovalLog(folder: base.appending(path: AppIdentity.bundleID).path(percentEncoded: false))
     }
 
     public var file: String { folder + "/removals.jsonl" }

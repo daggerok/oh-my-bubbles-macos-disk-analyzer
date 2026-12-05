@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 swift build -c release
-BIN="$(swift build -c release --show-bin-path)/OhMyBubble"
+BIN="$(swift build -c release --show-bin-path)/OhMyBubbles"
 WORK="$(pwd)/.build/smoke"
 rm -rf "$WORK"
 mkdir -p "$WORK/fixture/big" "$WORK/fixture/medium/deeper" "$WORK/fixture/small"

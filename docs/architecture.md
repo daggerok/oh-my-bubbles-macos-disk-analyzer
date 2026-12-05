@@ -1,6 +1,6 @@
 # Architecture
 
-Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `BubbleCore`
+Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `BubbleCore`
 
 ## BubbleCore - pure rules, no AppKit, no system calls
 - `Model/FileTree` the disk as flat arrays (one index per node, children are one range), `FileTree+Coding` its
@@ -20,7 +20,7 @@ Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `B
   snapshots, progress and what every thread is reading
 - `ScanCache` the last tree, LZFSE, in the user's Caches folder; `VolumeInfo`; `FullDiskAccess`
 
-## OhMyBubble - the app
+## OhMyBubbles - the app
 - `App/AppState` the one observable state on the main actor: scan life cycle, navigation, the level on screen
 - `App/LevelBuilder` tree + place + sort -> bubbles, their circles and the previews inside folders
 - `Canvas/BubbleCanvasView` an AppKit view: Metal for the circles (one instanced draw call, the shader is a Swift
@@ -74,11 +74,12 @@ Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `B
 
 ## Names
 
-- The app is "Oh my Bubbles" (bundle `Oh my Bubbles.app`, command `ohmybubbles`); until 2026-12-04 it was "Oh my Bubble"
-- The bundle id stays `io.github.daggerok.ohmybubble`, and with it the folders in `~/Library/Caches` and
-  `~/Library/Application Support` and the saved settings: macOS ties Full Disk Access to the bundle id and the
-  signature, so a new id would make the app ask for access again
-- The executable inside the bundle and the SwiftPM target keep the name `OhMyBubble`
+- The app is "Oh my Bubbles": bundle `Oh my Bubbles.app`, command `ohmybubbles`, executable and SwiftPM target
+  `OhMyBubbles`, bundle id `io.github.daggerok.ohmybubbles` (`AppIdentity.bundleID`)
+- For its first day the app had a singular name and bundle id. The first launch under the new id moves the cache,
+  the removal log and the settings over (`IdentityMigration` plans it, `IdentityMigrator` does it; these two and
+  their tests are the only places that still name the old id) and asks for Full Disk Access once more, because
+  macOS ties that grant to the bundle id; `make install` drops the dead entry of the old id from System Settings
 
 ## Fresh (release 1.1)
 

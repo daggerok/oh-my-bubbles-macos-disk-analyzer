@@ -19,7 +19,7 @@ public final class ChangeWatcher: @unchecked Sendable {
     private let latency: Double
     private let handler: @Sendable (Batch) -> Void
     private var stream: FSEventStreamRef?
-    private let queue = DispatchQueue(label: "ohmybubble.changes", qos: .utility)
+    private let queue = DispatchQueue(label: "ohmybubbles.changes", qos: .utility)
 
     /// The id of the latest event of the system: what to remember next to a finished scan
     public static var currentEvent: UInt64 { FSEventsGetCurrentEventId() }
