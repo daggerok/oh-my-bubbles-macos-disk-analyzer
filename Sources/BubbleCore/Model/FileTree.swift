@@ -17,6 +17,9 @@ public struct FileTree: Sendable, Equatable {
     /// Files below a directory; files folded into an aggregate node; 1 for a file
     public internal(set) var items: [UInt32] = []
     public internal(set) var names: [UInt8] = []
+    /// While a scan runs: how many folders at or below each node still wait to be read. Empty before and after
+    /// (a finished or cached tree has nothing pending), and not part of the cache
+    public internal(set) var pending: [UInt32] = []
 
     /// Real path of node 0, for example /System/Volumes/Data
     public var rootPath: String
@@ -34,6 +37,20 @@ public struct FileTree: Sendable, Equatable {
     public var count: Int { parent.count }
 
     public func flags(of node: UInt32) -> NodeFlags { NodeFlags(rawValue: flags[Int(node)]) }
+
+    /// True while a scan still has folders to read at or below `node`
+    public func isScanning(_ node: UInt32) -> Bool { Int(node) < pending.count && pending[Int(node)] > 0 }
+
+    /// One more (or one fewer) folder to read at `node`, counted on every ancestor too
+    mutating func addPending(_ delta: Int32, at node: UInt32) {
+        var current = node
+        while current != Self.none {
+            let index = Int(current)
+            if index >= pending.count { pending.append(contentsOf: repeatElement(0, count: index + 1 - pending.count)) }
+            pending[index] = UInt32(clamping: Int64(pending[index]) + Int64(delta))
+            current = parent[index]
+        }
+    }
 
     public func name(of node: UInt32) -> String {
         let start = Int(nameStart[Int(node)])

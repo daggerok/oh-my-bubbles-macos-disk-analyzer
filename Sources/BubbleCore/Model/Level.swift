@@ -36,7 +36,7 @@ public struct LevelItem: Sendable, Equatable, Identifiable {
     public static let syntheticBase: UInt64 = 1 << 60
 }
 
-public enum SortOrder: String, Sendable, CaseIterable {
+public enum SortMode: String, Sendable, CaseIterable {
     case size, newest, oldest, name
 
     /// Indices of `items` in the order they are placed: the first one lands in the middle
@@ -69,9 +69,11 @@ extension FileTree {
 
     public func item(_ node: UInt32) -> LevelItem {
         let index = Int(node)
+        var itemFlags = flags(of: node)
+        if isScanning(node) { itemFlags.insert(.scanning) }
         return LevelItem(
             id: id(of: node), name: name(of: node), size: size[index], logical: logical[index], items: items[index],
-            mtime: mtime[index], flags: flags(of: node), node: node)
+            mtime: mtime[index], flags: itemFlags, node: node)
     }
 
     /// Every child of `node`, the folded small files as one item with the `.aggregate` flag

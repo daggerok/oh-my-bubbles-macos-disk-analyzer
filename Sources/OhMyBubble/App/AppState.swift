@@ -1,0 +1,564 @@
+import AppKit
+import BubbleCore
+import BubbleScan
+import Observation
+
+/// Everything the window shows, on the main actor. The scanner threads are reached only through `ScanEngine`
+@MainActor
+@Observable
+final class AppState {
+    enum Card { case none, ask, waiting }
+
+    struct Hover: Equatable {
+        var item: LevelItem
+        var point: CGPoint
+        var path: String
+    }
+
+    let options: LaunchOptions
+    @ObservationIgnored let canvas = BubbleCanvasView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+
+    private(set) var volume: VolumeInfo?
+    private(set) var history: History<Location>
+    private(set) var level = Level()
+    private(set) var hover: Hover?
+    var sort: SortMode {
+        didSet {
+            Preferences.sort = sort
+            rebuild(animated: true)
+        }
+    }
+    var theme: Preferences.Theme {
+        didSet {
+            Preferences.theme = theme
+            applyTheme()
+        }
+    }
+    var bubbleLimit: Int {
+        didSet {
+            Preferences.bubbleLimit = bubbleLimit
+            rebuild(animated: true)
+        }
+    }
+    var card = Card.none
+    /// Scanning without Full Disk Access: protected folders are shown locked
+    private(set) var limited = false
+    private(set) var scanning = false
+    /// What the running scan has done so far, refreshed at most 10 times a second
+    private(set) var progress = ScanEngine.Progress.none
+    private(set) var activity = ScanEngine.Activity.none
+    private(set) var scanStarted: Date?
+    private(set) var scanSeconds: Double = 0
+    /// The user pressed Stop: the picture on screen is partial or the old one
+    private(set) var stopped = false
+    /// True for 3 seconds after a scan ends ("Up to date")
+    private(set) var justFinished = false
+    /// The panel with one row per scanner thread, opened by a click on the status line
+    var showsActivity: Bool {
+        didSet { Preferences.showsActivity = showsActivity }
+    }
+    private(set) var scannedAt: Date?
+    private(set) var unreadable = 0
+    private(set) var hasMetal = true
+
+    // the scan: `engine` is the running or finished one, `cached` is the last picture shown until a running
+    // scan finishes
+    @ObservationIgnored private var engine: ScanEngine?
+    @ObservationIgnored private var cached: FileTree?
+    @ObservationIgnored private var showsEngine = false
+    @ObservationIgnored private var rootPath = PathDisplay.dataVolume
+    @ObservationIgnored private var isBootDisk = true
+    @ObservationIgnored private var firmlinks: [String] = []
+    @ObservationIgnored private var siblings: [VolumeInfo.Sibling] = []
+    @ObservationIgnored private var details: [String: [LevelItem]] = [:]
+    @ObservationIgnored private var detailOrder: [String] = []
+    @ObservationIgnored private var place = 0
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var generation = 0
+    /// Held while a scan runs: without it macOS naps an app whose window is covered and the scan crawls
+    @ObservationIgnored private var scanActivity: NSObjectProtocol?
+    @ObservationIgnored private var statusPace = RateLimiter(interval: 0.1)
+    @ObservationIgnored private var picturePace = RateLimiter(interval: 0.25)
+    @ObservationIgnored private var expectedBytes: Int64 = 0
+    @ObservationIgnored private let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
+        .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    @ObservationIgnored private var started = false
+    @ObservationIgnored var onSmokeReady: (() -> Void)?
+
+    init(options: LaunchOptions) {
+        self.options = options
+        history = History(.disk)
+        sort = Preferences.sort
+        theme = Preferences.theme
+        showsActivity = Preferences.showsActivity
+        bubbleLimit = Preferences.bubbleLimit
+        hasMetal = canvas.hasMetal
+        canvas.actions = BubbleCanvasView.Actions(
+            click: { [weak self] in self?.click($0) },
+            clickOutside: { [weak self] in self?.goUp() },
+            hover: { [weak self] in self?.hover($0, at: $1) },
+            back: { [weak self] in self?.goBack() },
+            forward: { [weak self] in self?.goForward() },
+            resized: { [weak self] in self?.rebuild(animated: false) })
+    }
+
+    func applyTheme() {
+        switch theme {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+
+    // MARK: launch
+
+    func start() {
+        guard !started else { return }
+        started = true
+        applyTheme()
+        if options.benchCanvas {
+            runCanvasBenchmark()
+            return
+        }
+        if options.smoke { onSmokeReady = { [weak self] in self?.finishSmoke() } }
+        volume = try? VolumeInfo.boot()
+        if let root = options.root {
+            rootPath = root
+            isBootDisk = false
+        } else if !FileManager.default.fileExists(atPath: PathDisplay.dataVolume) {
+            rootPath = "/"
+        }
+        if isBootDisk {
+            firmlinks = PathDisplay.firmlinks(parsing: (try? String(contentsOfFile: "/usr/share/firmlinks", encoding: .utf8)) ?? "")
+            siblings = VolumeInfo.containerVolumes()
+            let last = Preferences.lastLocation
+            if last != .disk {
+                history.visit(.folder(path: [], skip: 0))
+                history.visit(last)
+            }
+            rebuild(animated: false)
+            Task {
+                // the last picture first (a fraction of a second), then the question of access and the fresh scan
+                await loadCache()
+                decideAccess()
+            }
+            return
+        }
+        history.visit(.folder(path: options.path, skip: 0))
+        rebuild(animated: false)
+        decideAccess()
+    }
+
+    private func decideAccess() {
+        if !isBootDisk || FullDiskAccess.isGranted {
+            if isBootDisk { Preferences.onboarding = .granted }
+            startScan(limited: false)
+        } else if Preferences.onboarding == .notNow {
+            startScan(limited: true)
+        } else {
+            // the one question of the app; nothing protected is touched before the answer
+            card = .ask
+        }
+    }
+
+    private func loadCache() async {
+        let uuid = volume?.uuid ?? ""
+        let root = rootPath
+        let began = Date()
+        let tree = await Task.detached { ScanCache.standard().load(volumeUUID: uuid, rootPath: root) }.value
+        guard let tree else { return }
+        cached = tree
+        scannedAt = Date(timeIntervalSince1970: TimeInterval(tree.scannedAt))
+        unreadable = Int(tree.unreadableCount)
+        rebuild(animated: true)
+        FileHandle.standardError.write(Data("cache shown: \(tree.count) nodes, \(String(format: "%.2f", Date().timeIntervalSince(began))) s\n".utf8))
+    }
+
+    // MARK: access card
+
+    func openAccessSettings() {
+        NSWorkspace.shared.open(FullDiskAccess.settingsURL)
+        card = .waiting
+        Task {
+            // some systems apply the switch to the running app, most want a relaunch: look for a while
+            while card == .waiting {
+                try? await Task.sleep(for: .seconds(1.5))
+                if card == .waiting, FullDiskAccess.isGranted {
+                    card = .none
+                    Preferences.onboarding = .granted
+                    startScan(limited: false)
+                }
+            }
+        }
+    }
+
+    func answerNotNow() {
+        Preferences.onboarding = .notNow
+        card = .none
+        if engine == nil { startScan(limited: true) }
+    }
+
+    func askForAccessAgain() { card = .ask }
+
+    func relaunch() {
+        let bundle = Bundle.main.bundlePath
+        let task = Process()
+        task.executableURL = URL(filePath: "/bin/sh")
+        task.arguments = ["-c", "sleep 0.5; /usr/bin/open \"$0\"", bundle]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+
+    // MARK: scan
+
+    func rescan() {
+        guard card == .none else { return }
+        if showsEngine, let engine, !scanning { cached = engine.snapshot() }
+        engine?.cancel()
+        showsEngine = false
+        startScan(limited: limited)
+    }
+
+    private func startScan(limited: Bool) {
+        self.limited = limited
+        generation += 1
+        let run = generation
+        var scan = ScanEngine.Options(root: rootPath, rootName: volume?.name ?? "Macintosh HD")
+        if !isBootDisk { scan.rootName = URL(filePath: rootPath).lastPathComponent }
+        scan.volumeUUID = isBootDisk ? (volume?.uuid ?? "") : ""
+        scan.threads = Preferences.effectiveThreads
+        if limited {
+            scan.skip = LimitedMode.skippedFolders(home: PathDisplay.dataVolume + "/" + home)
+                .union(LimitedMode.skippedFolders(home: "/" + home))
+        }
+        let engine = ScanEngine(options: scan)
+        self.engine = engine
+        if scanActivity == nil {
+            scanActivity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "Scanning the disk")
+        }
+        scanning = true
+        stopped = false
+        justFinished = false
+        progress = ScanEngine.Progress.none
+        activity = ScanEngine.Activity.none
+        scanStarted = Date()
+        scanSeconds = 0
+        // what the scan should add up to, known before it starts: the used bytes of the Data volume
+        expectedBytes = isBootDisk ? (siblings.first { $0.mountPoint == PathDisplay.dataVolume }?.used ?? volume.map { $0.total - $0.freeNow } ?? 0) : 0
+        // with nothing to show yet the bubbles grow live; with a cached picture it stays until the scan is done
+        showsEngine = cached == nil
+        engine.start { [weak self] complete in
+            Task { @MainActor in self?.scanFinished(run: run, complete: complete) }
+        }
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+    }
+
+    private func tick() {
+        guard scanning, let engine else { return }
+        let now = Date().timeIntervalSinceReferenceDate
+        if statusPace.allows(at: now) {
+            progress = engine.progress
+            activity = engine.activity
+            scanSeconds = Date().timeIntervalSince(scanStarted ?? Date())
+        }
+        if showsEngine, !canvas.isAnimating, picturePace.allows(at: now) { rebuild(animated: true) }
+    }
+
+    func stopScan() {
+        guard scanning else { return }
+        stopped = true
+        engine?.cancel()
+    }
+
+    /// The words of the status line while a scan runs: "about 62% · 2.1M items · 245 GB · 14 s"
+    var progressText: String {
+        let state = ScanProgress(
+            scanned: progress.bytes, expected: expectedBytes, finished: false, sharedSpace: progress.sawSharedSpace,
+            unreadable: progress.unreadable, limited: limited)
+        var parts = [state.text, "\(progress.entries.formatted(.number.notation(.compactName))) items", ByteFormat.string(progress.bytes), ScanProgress.elapsed(scanSeconds)]
+        parts.removeAll { $0.isEmpty }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The folder one of the threads is reading right now, the way the user knows it
+    var currentFolder: String { activity.reading.first { !$0.isEmpty }.map(shortPath) ?? "" }
+
+    func shortPath(_ real: String) -> String {
+        PathDisplay.tilde(PathDisplay.friendly(real, firmlinks: firmlinks), home: "/" + home)
+    }
+
+    private func scanFinished(run: Int, complete: Bool) {
+        guard run == generation, let engine else { return }
+        timer?.invalidate()
+        timer = nil
+        scanning = false
+        if let scanActivity { ProcessInfo.processInfo.endActivity(scanActivity) }
+        scanActivity = nil
+        progress = engine.progress
+        activity = ScanEngine.Activity.none
+        justFinished = true
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if run == generation { justFinished = false }
+        }
+        // one line for whoever started the app from a terminal with its output kept; counts only, no names
+        FileHandle.standardError.write(Data(
+            "scan \(complete ? "finished" : "stopped"): \(progress.entries) entries, \(progress.directories) folders, \(progress.bytes) bytes, \(progress.unreadable) unreadable, \(String(format: "%.1f", Date().timeIntervalSince(scanStarted ?? Date()))) s, \(Preferences.effectiveThreads) threads\n".utf8))
+        guard complete else {
+            // stopped: what was read stays on screen without the pulse, nothing is cached
+            rebuild(animated: true)
+            return
+        }
+        showsEngine = true
+        cached = nil
+        let summary = engine.read { ($0.scannedAt, $0.unreadableCount) }
+        scannedAt = Date(timeIntervalSince1970: TimeInterval(summary.0))
+        unreadable = Int(summary.1)
+        volume = (try? VolumeInfo.boot()) ?? volume
+        if isBootDisk {
+            siblings = VolumeInfo.containerVolumes()
+            Task.detached(priority: .utility) { try? ScanCache.standard().save(engine.snapshot()) }
+        }
+        rebuild(animated: true)
+        onSmokeReady?()
+    }
+
+    private func readTree<Result>(_ body: (FileTree) -> Result) -> Result? {
+        if !showsEngine, let cached { return body(cached) }
+        if showsEngine, let engine { return engine.read(body) }
+        return nil
+    }
+
+    private var pictureIsComplete: Bool { !showsEngine || !scanning }
+
+    // MARK: navigation
+
+    var location: Location { history.current }
+    var canGoBack: Bool { history.canGoBack }
+    var canGoForward: Bool { history.canGoForward }
+
+    func go(to location: Location) {
+        guard location != history.current else { return }
+        history.visit(location)
+        arrived()
+    }
+
+    func goBack() { if history.back() { arrived() } }
+    func goForward() { if history.forward() { arrived() } }
+
+    func goUp() {
+        switch history.current {
+        case .disk: break
+        case .folder(let path, let skip):
+            if skip > 0 { go(to: .folder(path: path, skip: 0)) } else if path.isEmpty { go(to: .disk) } else { go(to: .folder(path: Array(path.dropLast()), skip: 0)) }
+        }
+    }
+
+    private func arrived() {
+        place += 1
+        hover = nil
+        if isBootDisk { Preferences.lastLocation = history.current }
+        rebuild(animated: true)
+        if case .folder(let path, _) = history.current { loadDetail(path) }
+    }
+
+    private func click(_ index: Int?) {
+        guard let index, index < level.items.count else { return }
+        let item = level.items[index]
+        switch history.current {
+        case .disk:
+            go(to: .folder(path: [], skip: 0))
+        case .folder(let path, let skip):
+            if item.flags.contains(.aggregate) {
+                if level.foldedCount > 0 { go(to: .folder(path: path, skip: skip + level.shown)) } else { loadDetail(path) }
+            } else if item.canOpen {
+                go(to: .folder(path: path + [item.name], skip: 0))
+            }
+        }
+    }
+
+    private func hover(_ index: Int?, at point: CGPoint) {
+        guard let index, index < level.items.count else {
+            if hover != nil { hover = nil }
+            return
+        }
+        let item = level.items[index]
+        var shownPath = ""
+        if case .folder(let path, _) = history.current, item.flags.isDisjoint(with: [.aggregate, .synthetic]) {
+            shownPath = PathDisplay.friendly(PathDisplay.join(rootPath, path + [item.name]), firmlinks: firmlinks)
+        }
+        hover = Hover(item: item, point: point, path: shownPath)
+    }
+
+    /// Names for the breadcrumb: the disk, then every folder down to the one on screen
+    var crumbs: [(title: String, location: Location)] {
+        var result: [(String, Location)] = [(rootName, .folder(path: [], skip: 0))]
+        guard case .folder(let path, let skip) = history.current else { return [] }
+        for index in path.indices { result.append((path[index], .folder(path: Array(path[...index]), skip: 0))) }
+        if skip > 0 { result.append(("smaller items", history.current)) }
+        return result
+    }
+
+    var rootName: String { isBootDisk ? (volume?.name ?? "Macintosh HD") : URL(filePath: rootPath).lastPathComponent }
+
+    // MARK: small files on demand
+
+    /// The tree keeps files under 1 MiB as one total per folder. When a folder is opened they are listed again
+    /// (one system call) so every file gets its bubble
+    private func loadDetail(_ path: [String]) {
+        let key = path.joined(separator: "/")
+        guard details[key] == nil else { return }
+        let real = PathDisplay.join(rootPath, path)
+        let threshold: Int64 = 1 << 20
+        Task {
+            let listed = await Task.detached { () -> [LevelItem] in
+                var batch = DirectoryBatch()
+                _ = BulkDirectoryReader().read(path: real, into: &batch)
+                return batch.entries.compactMap { entry in
+                    guard entry.kind != .directory, entry.allocated < threshold else { return nil }
+                    var flags: NodeFlags = []
+                    if entry.kind == .symlink { flags.insert(.symlink) }
+                    if entry.linkCount > 1, entry.kind == .file { flags.insert(.hardLink) }
+                    if entry.cloneRefCount > 1 { flags.insert(.clone) }
+                    if entry.isSparse { flags.insert(.sparse) }
+                    return LevelItem(
+                        id: entry.fileID, name: batch.name(of: entry), size: entry.allocated, logical: entry.logical,
+                        mtime: entry.mtime, flags: flags)
+                }
+            }.value
+            details[key] = listed
+            detailOrder.append(key)
+            // only the last few folders keep their file lists
+            while detailOrder.count > 6 { details[detailOrder.removeFirst()] = nil }
+            if history.current.path == path, history.current != .disk { rebuild(animated: true) }
+        }
+    }
+
+    // MARK: picture
+
+    /// Made-up top-level bubbles, so the picture adds up to what the disk reports as used
+    private func extras(scanned: Int64) -> [LevelItem] {
+        guard isBootDisk, pictureIsComplete, let volume else { return [] }
+        var result: [LevelItem] = []
+        let system = siblings.first { $0.mountPoint == "/" }?.used ?? 0
+        let others = siblings.filter { $0.mountPoint != "/" && $0.mountPoint != PathDisplay.dataVolume }.reduce(0) { $0 + $1.used }
+        let flags: NodeFlags = [.synthetic]
+        if system > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 1, name: "macOS", size: system, items: 0, flags: flags.union(.restricted))) }
+        if others > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 2, name: "Other system volumes", size: others, items: 0, flags: flags)) }
+        let hidden = (volume.total - volume.freeNow) - scanned - system - others
+        if hidden > 0 { result.append(LevelItem(id: LevelItem.syntheticBase + 3, name: "Hidden space", size: hidden, items: 0, flags: flags)) }
+        return result
+    }
+
+    func rebuild(animated: Bool) {
+        let palette = Palette(dark: canvas.isDark)
+        var scene = Picture(place: place)
+        switch history.current {
+        case .disk:
+            level = Level()
+            guard let volume else { break }
+            let item = LevelItem(id: LevelItem.rootID, name: volume.name, size: volume.used, flags: .directory)
+            level.items = [item]
+            level.folder = item
+            scene.sprites = [Sprite(
+                id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: 0.86, fill: palette.containerFill, ring: palette.accent,
+                style: .gauge, gauge: Float(ByteFormat.fraction(volume.used, of: volume.total)), ringWidth: 13,
+                label: Sprite.Label(lines: [
+                    volume.name, "\(ByteFormat.string(volume.used)) used of \(ByteFormat.string(volume.total))",
+                    "\(ByteFormat.string(volume.available)) available",
+                ], dark: !canvas.isDark), item: 0)]
+        case .folder(let path, let skip):
+            let radius = Double(canvas.levelRadius)
+            let key = path.joined(separator: "/")
+            let built = readTree { tree in
+                LevelBuilder.build(
+                    tree: tree, path: path, skip: skip, sort: sort, limit: bubbleLimit, radius: radius,
+                    detail: details[key], extra: path.isEmpty ? extras(scanned: tree.size[0]) : [])
+            }
+            guard let built else {
+                level = Level()
+                scene.sprites = [Sprite(id: LevelItem.rootID, layer: .container, x: 0, y: 0, r: 1, fill: palette.containerFill, ring: palette.containerRing, style: .container)]
+                break
+            }
+            if built.matched < path.count, !pictureIsComplete {
+                // the scan has not reached this folder yet: an empty circle until it does
+                level = Level()
+                scene.sprites = [Sprite(id: LevelItem.rootID, layer: .container, x: 0, y: 0, r: 1, fill: palette.containerFill, ring: palette.containerRing, style: .container)]
+                break
+            }
+            if built.matched < path.count {
+                // the folder is gone (after a rescan): its nearest living parent takes over
+                history.replaceCurrent(.folder(path: Array(path.prefix(built.matched)), skip: 0))
+                rebuild(animated: animated)
+                return
+            }
+            level = built
+            scene.sprites = sprites(for: built, palette: palette, radius: radius)
+        }
+        canvas.show(scene, animated: animated)
+    }
+
+    private func sprites(for level: Level, palette: Palette, radius: Double) -> [Sprite] {
+        var result = [Sprite(
+            id: level.containerID, layer: .container, x: 0, y: 0, r: 1, fill: palette.containerFill,
+            ring: palette.containerRing, style: .container)]
+        var previews: [Sprite] = []
+        for (index, item) in level.items.enumerated() {
+            let circle = level.circles[index]
+            let fill = palette.fill(for: item, depth: 0)
+            var sprite = Sprite(
+                id: item.id, layer: .bubble, x: Float(circle.x), y: Float(circle.y), r: Float(circle.r), fill: fill,
+                ring: palette.ring(for: fill), item: index)
+            // an item that owns no bytes (a clone counted elsewhere) is better told by its name than by "0 bytes"
+            sprite.pulse = scanning && item.flags.contains(.scanning)
+            var lines = item.size > 0 ? [item.name, ByteFormat.string(item.size)] : [item.name]
+            if item.flags.contains(.aggregate) {
+                sprite.style = .merged
+                sprite.ring = palette.containerRing
+                sprite.ring.w = 0.7
+                sprite.ringWidth = 1.5
+                lines[0] = "\(Int(item.items).formatted()) smaller items"
+            } else if !item.flags.isDisjoint(with: [.unreadable, .locked]) {
+                sprite.style = .hatched
+            }
+            if LabelFit.fit(radius: circle.r * radius) != nil {
+                sprite.label = Sprite.Label(lines: lines, dark: palette.wantsDarkText(on: fill))
+            }
+            // a folder with a preview shows its text above the children: keep only big ones readable
+            if !level.previews[index].isEmpty { sprite.fill.w = 0.55 }
+            result.append(sprite)
+            for child in level.previews[index] {
+                let childFill = palette.fill(for: child.item, depth: 1)
+                previews.append(Sprite(
+                    id: child.item.id, layer: .preview,
+                    x: Float(circle.x + child.circle.x * circle.r * 0.94), y: Float(circle.y + child.circle.y * circle.r * 0.94),
+                    r: Float(child.circle.r * circle.r * 0.94),
+                    fill: SIMD4(childFill.x, childFill.y, childFill.z, 0.6), ring: palette.ring(for: childFill), ringWidth: 0.75))
+            }
+        }
+        return result + previews
+    }
+
+    /// Unreadable folders of the picture on screen, or of the running scan when that is what is shown
+    var unreadableNow: Int { scanning && showsEngine ? progress.unreadable : unreadable }
+
+    /// Paths of folders the scan could not read, for the list behind the status line
+    func unreadableFolders(limit: Int = 200) -> [String] {
+        readTree { tree in
+            var result: [String] = []
+            for node in 0..<UInt32(tree.count) where tree.flags(of: node).contains(.unreadable) {
+                result.append(PathDisplay.friendly(PathDisplay.join(tree.rootPath, tree.components(of: node)), firmlinks: firmlinks))
+                if result.count == limit { break }
+            }
+            return result
+        } ?? []
+    }
+
+    func clearCache() {
+        ScanCache.standard().clear()
+    }
+}

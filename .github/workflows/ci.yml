@@ -19,3 +19,5 @@ jobs:
       - run: swift test
       - name: app bundle (ad-hoc signed)
         run: SIGN_IDENTITY=- make app
+      - name: ui smoke (skips itself without a window or a Metal device)
+        run: make smoke

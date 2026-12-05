@@ -1,0 +1,116 @@
+import BubbleCore
+import Foundation
+
+/// Where the app is: the disk screen, or a folder (path below the scan root) after skipping its `skip` biggest
+/// items ("smaller items" opened)
+enum Location: Equatable, Sendable, Codable {
+    case disk
+    case folder(path: [String], skip: Int)
+
+    var path: [String] {
+        if case .folder(let path, _) = self { return path }
+        return []
+    }
+}
+
+/// Everything the app remembers between launches. One place, plain user defaults of the app's own domain
+@MainActor
+enum Preferences {
+    enum Theme: String, CaseIterable { case system, light, dark }
+    enum Onboarding: String { case unanswered, notNow, granted }
+
+    private static let store = UserDefaults.standard
+
+    static var theme: Theme {
+        get { Theme(rawValue: store.string(forKey: "theme") ?? "") ?? .system }
+        set { store.set(newValue.rawValue, forKey: "theme") }
+    }
+
+    static var sort: SortMode {
+        get { SortMode(rawValue: store.string(forKey: "sort") ?? "") ?? .size }
+        set { store.set(newValue.rawValue, forKey: "sort") }
+    }
+
+    static var onboarding: Onboarding {
+        get { Onboarding(rawValue: store.string(forKey: "onboarding") ?? "") ?? .unanswered }
+        set { store.set(newValue.rawValue, forKey: "onboarding") }
+    }
+
+    static var showsActivity: Bool {
+        get { store.bool(forKey: "showsActivity") }
+        set { store.set(newValue, forKey: "showsActivity") }
+    }
+
+    /// 0 means "one per performance core"
+    static var threads: Int {
+        get { store.integer(forKey: "threads") }
+        set { store.set(newValue, forKey: "threads") }
+    }
+
+    static var bubbleLimit: Int {
+        get { store.object(forKey: "bubbleLimit") == nil ? 250 : min(max(store.integer(forKey: "bubbleLimit"), 20), 1000) }
+        set { store.set(newValue, forKey: "bubbleLimit") }
+    }
+
+    static var lastLocation: Location {
+        get {
+            guard let data = store.data(forKey: "lastLocation"),
+                let location = try? JSONDecoder().decode(Location.self, from: data)
+            else { return .disk }
+            return location
+        }
+        set { store.set(try? JSONEncoder().encode(newValue), forKey: "lastLocation") }
+    }
+
+    static var effectiveThreads: Int { threads > 0 ? min(threads, 32) : effectiveThreadsWhenAutomatic }
+
+    static var effectiveThreadsWhenAutomatic: Int {
+        var cores: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        // performance cores; 12 threads measured slower than 8 on a 12 core Mac (docs/benchmarks.md)
+        if sysctlbyname("hw.perflevel0.physicalcpu", &cores, &size, nil, 0) == 0, cores > 0 { return Int(cores) }
+        return max(ProcessInfo.processInfo.activeProcessorCount / 2, 2)
+    }
+}
+
+/// Flags the app understands on its command line (the launcher passes them through)
+struct LaunchOptions {
+    /// Scan this folder instead of the boot disk; no cache, no questions
+    var root: String?
+    /// Scan `root`, draw one frame, print the level as JSON and quit
+    var smoke = false
+    var output: String?
+    /// With `root`: the folder below it to show first, for example "Users/me"
+    var path: [String] = []
+    /// Milestone 0: animate 10 000 circles and report frame times
+    var benchCanvas = false
+
+    static func parse(_ arguments: [String]) -> LaunchOptions {
+        var options = LaunchOptions()
+        var index = 1
+        func value() -> String? {
+            index += 1
+            return index < arguments.count ? arguments[index] : nil
+        }
+        while index < arguments.count {
+            switch arguments[index] {
+            case "--root": options.root = value()
+            case "--smoke":
+                options.smoke = true
+                options.root = value()
+            case "--out": options.output = value()
+            case "--path": options.path = (value() ?? "").split(separator: "/").map(String.init)
+            case "--bench-canvas": options.benchCanvas = true
+            default: break
+            }
+            index += 1
+        }
+        if let root = options.root {
+            // only paths the user passes resolve from the current folder
+            let url = URL(filePath: root).standardizedFileURL
+            let path = url.path(percentEncoded: false)
+            options.root = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        }
+        return options
+    }
+}

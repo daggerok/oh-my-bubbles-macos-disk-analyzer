@@ -1,49 +1,65 @@
+import AppKit
 import BubbleCore
-import BubbleScan
 import SwiftUI
 
-// Scaffold: one window with the root bubble (used against available). The canvas, scanner and the rest follow the
-// releases of the plan, see README "Status"
 @main
 struct OhMyBubbleApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var state = AppState(options: LaunchOptions.parse(CommandLine.arguments))
+
     var body: some Scene {
-        WindowGroup("Oh my Bubble") {
-            RootBubbleView()
-                .frame(minWidth: 480, minHeight: 480)
+        // one window; SwiftUI restores its size and position on the next launch
+        Window("Oh my Bubble", id: "main") {
+            ContentView(state: state)
+                .frame(minWidth: 640, minHeight: 520)
+        }
+        .defaultSize(width: 1040, height: 800)
+        .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Back") { state.goBack() }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .disabled(!state.canGoBack)
+                Button("Forward") { state.goForward() }
+                    .keyboardShortcut("]", modifiers: .command)
+                    .disabled(!state.canGoForward)
+                Button("Enclosing Folder") { state.goUp() }
+                    .keyboardShortcut(.upArrow, modifiers: .command)
+                    .disabled(state.location == .disk)
+                Divider()
+                Picker("Sort", selection: Bindable(state).sort) {
+                    ForEach(SortMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Button("Rescan") { state.rescan() }
+                    .keyboardShortcut("r", modifiers: .command)
+                Divider()
+            }
+            CommandGroup(replacing: .newItem) {}
+        }
+        Settings {
+            SettingsView(state: state)
         }
     }
 }
 
-struct RootBubbleView: View {
-    @State private var volume: VolumeInfo?
-    @State private var error: String?
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // started as a bare binary (swift run, smoke check) there is no bundle to make it a regular app.
+        // The bundle is activated by `open` itself, and `open -g` must be able to keep it in the background
+        guard Bundle.main.bundleIdentifier == nil else { return }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+    }
 
-    var body: some View {
-        ZStack {
-            if let volume {
-                let used = ByteFormat.fraction(volume.used, of: volume.total)
-                Circle()
-                    .fill(.quaternary)
-                    .overlay(
-                        Circle()
-                            .trim(from: 0, to: used)
-                            .stroke(.tint, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    )
-                    .padding(40)
-                VStack(spacing: 6) {
-                    Text(volume.name).font(.title.bold())
-                    Text("\(ByteFormat.string(volume.used)) used of \(ByteFormat.string(volume.total))")
-                    Text("\(ByteFormat.string(volume.available)) available").foregroundStyle(.secondary)
-                }
-            } else if let error {
-                Text(error).foregroundStyle(.secondary)
-            } else {
-                ProgressView()
-            }
-        }
-        .task {
-            do { volume = try VolumeInfo.boot() } catch { self.error = error.localizedDescription }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+extension SortMode {
+    var title: String {
+        switch self {
+        case .size: "Biggest in the middle"
+        case .newest: "Newest in the middle"
+        case .oldest: "Oldest in the middle"
+        case .name: "By name"
         }
     }
 }

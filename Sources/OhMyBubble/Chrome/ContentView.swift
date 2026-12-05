@@ -1,0 +1,275 @@
+import BubbleCore
+import BubbleScan
+import SwiftUI
+
+struct ContentView: View {
+    @Bindable var state: AppState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                BubbleCanvas(view: state.canvas)
+                if let hover = state.hover, state.card == .none {
+                    HoverCard(hover: hover, limited: state.limited)
+                        .modifier(NearPointer(point: hover.point))
+                        .allowsHitTesting(false)
+                        .id(hover.item.id)
+                        .transition(.opacity.animation(.easeIn(duration: 0.12).delay(0.15)))
+                }
+                if state.card != .none {
+                    // at the bottom, so the disk bubble with used and available stays readable above it
+                    AccessCard(state: state)
+                        .padding(.bottom, 26)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                }
+                if !state.hasMetal {
+                    Text("This Mac has no Metal device, the bubbles cannot be drawn")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            if state.showsActivity, state.scanning || state.justFinished {
+                Divider()
+                ActivityPanel(state: state)
+            }
+            Divider()
+            BottomBar(state: state)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button { state.goBack() } label: { Image(systemName: "chevron.left") }
+                    .disabled(!state.canGoBack)
+                    .help("Back (Cmd-[)")
+                Button { state.goForward() } label: { Image(systemName: "chevron.right") }
+                    .disabled(!state.canGoForward)
+                    .help("Forward (Cmd-])")
+            }
+            ToolbarItem(placement: .principal) {
+                Breadcrumb(state: state)
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                if let volume = state.volume { CapacityGauge(volume: volume) }
+                if state.limited {
+                    Button { state.askForAccessAgain() } label: { Image(systemName: "lock.fill") }
+                        .help("Limited scan: protected folders are locked. Click to give Full Disk Access")
+                }
+                Menu {
+                    Picker("Sort", selection: $state.sort) {
+                        ForEach(SortMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .help("Who sits in the middle")
+                Button { state.rescan() } label: { Image(systemName: "arrow.clockwise") }
+                    .disabled(state.card != .none)
+                    .help("Scan again (Cmd-R)")
+            }
+        }
+        .task { state.start() }
+    }
+}
+
+/// Puts the hover card next to the pointer and keeps it inside the canvas
+private struct NearPointer: ViewModifier {
+    let point: CGPoint
+    @State private var size = CGSize(width: 300, height: 120)
+
+    func body(content: Content) -> some View {
+        GeometryReader { proxy in
+            let x = point.x + 18 + size.width > proxy.size.width ? point.x - 18 - size.width : point.x + 18
+            let y = min(max(point.y + 14, 8), max(proxy.size.height - size.height - 8, 8))
+            content
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                .offset(x: max(x, 8), y: y)
+        }
+    }
+}
+
+struct Breadcrumb: View {
+    let state: AppState
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button { state.go(to: .disk) } label: { Image(systemName: "internaldrive") }
+                .buttonStyle(.plain)
+                .foregroundStyle(state.location == .disk ? .primary : .secondary)
+                .help("The whole disk")
+            let crumbs = state.crumbs
+            // long paths collapse in the middle
+            let visible = crumbs.count > 6 ? Array(crumbs.prefix(2)) + [("...", crumbs[crumbs.count - 4].location)] + Array(crumbs.suffix(3)) : crumbs
+            ForEach(Array(visible.enumerated()), id: \.offset) { index, crumb in
+                Image(systemName: "chevron.compact.right").foregroundStyle(.tertiary)
+                Button(crumb.title) { state.go(to: crumb.location) }
+                    .buttonStyle(.plain)
+                    .fontWeight(index == visible.count - 1 ? .semibold : .regular)
+                    .foregroundStyle(index == visible.count - 1 ? .primary : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 180)
+                    .fixedSize()
+            }
+            if crumbs.isEmpty {
+                Text(state.rootName).fontWeight(.semibold).padding(.leading, 6)
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
+struct CapacityGauge: View {
+    let volume: VolumeInfo
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView(value: ByteFormat.fraction(volume.used, of: volume.total))
+                .frame(width: 70)
+            Text("\(ByteFormat.string(volume.available)) available")
+                .font(.callout)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 6)
+        .help("\(ByteFormat.string(volume.used)) used of \(ByteFormat.string(volume.total)). \(ByteFormat.string(volume.available)) available: \(ByteFormat.string(volume.freeNow)) free now, \(ByteFormat.string(volume.purgeable)) purgeable")
+    }
+}
+
+struct BottomBar: View {
+    @Bindable var state: AppState
+    @State private var showsUnreadable = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            // the status line: what is happening right now. A click opens the panel with every scanner thread
+            Button {
+                state.showsActivity.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    if state.scanning { ProgressView().controlSize(.small) }
+                    Text(status).foregroundStyle(.secondary).lineLimit(1).fixedSize().layoutPriority(1)
+                    if state.scanning {
+                        Text(state.currentFolder)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: 280, alignment: .leading)
+                        Image(systemName: state.showsActivity ? "chevron.down" : "chevron.up").foregroundStyle(.tertiary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(state.scanning ? "Show what every scanner thread is reading" : "")
+            if state.scanning {
+                Button("Stop") { state.stopScan() }
+                    .controlSize(.small)
+                    .help("Stop the scan and keep what was read")
+            }
+            if state.unreadableNow > 0 {
+                Button("\(state.unreadableNow.formatted()) folders unreadable") { showsUnreadable = true }
+                    .buttonStyle(.link)
+                    .popover(isPresented: $showsUnreadable, arrowEdge: .top) { UnreadableList(state: state) }
+            }
+            Spacer()
+            if state.location != .disk {
+                Text(summary).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .font(.callout)
+        .monospacedDigit()
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+    }
+
+    private var status: String {
+        if state.card != .none { return "Waiting for your answer" }
+        if state.scanning {
+            if let scanned = state.scannedAt { return "Showing scan from \(ago(scanned)) · refreshing... \(state.progressText)" }
+            return "Scanning... \(state.progressText)"
+        }
+        if state.stopped {
+            if let scanned = state.scannedAt { return "Refresh stopped · showing scan from \(ago(scanned))" }
+            return "Scan stopped · the picture is partial"
+        }
+        if state.justFinished { return "Up to date" }
+        if let scanned = state.scannedAt { return "Scanned \(ago(scanned))" }
+        return ""
+    }
+
+    private var summary: String {
+        let folder = state.level.folder
+        let name = folder.id == LevelItem.rootID ? state.rootName : folder.name
+        return "\(name) · \(ByteFormat.string(folder.size)) · \(Int(folder.items).formatted(.number.notation(.compactName))) files"
+    }
+
+    private func ago(_ date: Date) -> String {
+        let seconds = Int(Date().timeIntervalSince(date))
+        if seconds < 60 { return "just now" }
+        if seconds < 3600 { return "\(seconds / 60) min ago" }
+        if seconds < 86400 { return "\(seconds / 3600) h ago" }
+        return "\(seconds / 86400) d ago"
+    }
+}
+
+/// What every scanner thread is reading right now, plus the counters. Opened by a click on the status line,
+/// shown only while a scan runs and for 3 seconds after it
+struct ActivityPanel: View {
+    let state: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 16) {
+                counter("Folders read", state.progress.directories)
+                counter("Files read", state.progress.files)
+                counter("Folders waiting", state.activity.waiting)
+                counter("Unreadable", state.progress.unreadable)
+                Spacer()
+            }
+            .padding(.bottom, 3)
+            ForEach(Array(state.activity.reading.enumerated()), id: \.offset) { index, path in
+                HStack(spacing: 8) {
+                    Text("\(index + 1)").foregroundStyle(.tertiary).frame(width: 18, alignment: .trailing)
+                    Text(path.isEmpty ? "waiting" : state.shortPath(path))
+                        .foregroundStyle(path.isEmpty ? .tertiary : .secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            if state.activity.reading.isEmpty {
+                Text(state.stopped ? "Stopped" : "Done").foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption)
+        .monospacedDigit()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.bar)
+    }
+
+    private func counter(_ name: String, _ value: Int) -> some View {
+        HStack(spacing: 4) {
+            Text(name).foregroundStyle(.tertiary)
+            Text(value.formatted()).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct UnreadableList: View {
+    let state: AppState
+    @State private var paths: [String] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(state.limited ? "Could not be read: they need Full Disk Access or administrator rights" : "Could not be read: they need administrator rights")
+                .font(.headline)
+            Text("Their sizes are unknown and count as hidden space")
+                .foregroundStyle(.secondary)
+            List(paths, id: \.self) { Text($0).lineLimit(1).truncationMode(.middle).textSelection(.enabled) }
+                .frame(width: 520, height: 280)
+            if state.unreadableNow > paths.count { Text("and \(state.unreadableNow - paths.count) more").foregroundStyle(.secondary) }
+        }
+        .padding(14)
+        .onAppear { paths = state.unreadableFolders() }
+    }
+}
