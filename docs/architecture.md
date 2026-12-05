@@ -57,6 +57,18 @@ Three targets, one direction of dependencies: `OhMyBubble` -> `BubbleScan` -> `B
 - `make smoke` drives the real path in the app on a made-up folder with `--root`, `--trash-root` and `--demo remove`;
   with `--root` the remover refuses everything outside that folder
 
+## Selection and keyboard (release 1.0)
+
+- `SelectionRules` (BubbleCore, pure): a dictionary path -> in or out, kept in normal form (a rule always says the
+  opposite of what it would inherit). A folder is one rule; its state is partial when any rule lies below it. Paths,
+  not file ids, are the key: they need no tree lookup and survive rescans; the remover still checks the file id
+- `plan` turns the rules into the exact removal list: a fully selected item goes whole, a partly selected folder
+  stays and gives its selected children, read from the disk at that moment (so files the scan folded are included)
+- `FreedSpace` and `FreedSpaceMeter` walk what is going away and count a clone group or a hard-linked file only when
+  every copy or name goes. The tray and the first dialog show that number
+- `FocusMove` (pure) picks the nearest bubble in the direction of an arrow key. The canvas draws selection and focus
+  from bit flags of the shader: 4 selected, 8 partly selected, 16 focus
+
 ## Names
 
 - The app is "Oh my Bubbles" (bundle `Oh my Bubbles.app`, command `ohmybubbles`); until 2026-12-04 it was "Oh my Bubble"

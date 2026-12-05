@@ -100,7 +100,9 @@ struct LaunchOptions {
     var trashRoot: String?
     /// Opens one piece of the removal UI right after the scan, as a dry run: dialog1, dialog2, toast, info, fit (the Fit to Bubble command).
     /// `remove` (only with `--root` and `--trash-root`) really removes the biggest item of the made-up folder,
-    /// puts it back and reports both pictures as JSON: the smoke check of the whole removal path
+    /// puts it back and reports both pictures as JSON: the smoke check of the whole removal path.
+    /// `select` shows a selection with a partly selected folder and the keyboard focus; `select-remove` removes
+    /// such a selection and puts it back, reported as JSON
     var demo: String?
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
@@ -125,7 +127,7 @@ struct LaunchOptions {
             case "--trash-root": options.trashRoot = value().map(absolute)
             case "--demo":
                 options.demo = value()
-                options.dryRun = options.demo != "remove"
+                options.dryRun = options.demo != "remove" && options.demo != "select-remove"
             default: break
             }
             index += 1

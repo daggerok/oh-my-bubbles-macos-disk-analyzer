@@ -45,6 +45,27 @@ protected folders then show as locked bubbles
   remembered; Window -> Fit to Bubble (Cmd-Option-0) brings the square back
 - Cmd-R reads the folder on screen again; at the top level it scans the whole disk (also Cmd-Shift-R anywhere)
 
+## Select many things
+
+- Cmd-click a bubble, or press X on it, or use Select on its card or in the right click menu. Selected bubbles get
+  a blue ring and a check mark. The line at the bottom shows how many items are selected, their size on disk and what
+  removing them will really free (copies that share space are counted honestly)
+- The selection stays while you walk through folders, back and forward. Select a folder and open it: everything
+  inside is selected. Uncheck some items there and the folder becomes partly selected (dashed ring), it will stay on
+  disk together with what you unchecked
+- Review lists what is selected, biggest first: click a row to see the item in its folder, the check box drops it.
+  Clear empties the selection. Cmd-A selects everything on screen
+- Remove... on that line (or Cmd-Delete) removes the whole selection through the same two questions
+
+## Keyboard
+
+- Arrows move a focus ring to the nearest bubble that way, Tab and Shift-Tab walk through all of them
+- Return or Cmd-Down opens the focused folder or shows the card of a file, Cmd-Up goes up, Cmd-[ and Cmd-] back
+  and forward
+- X selects or deselects, Cmd-A selects all, Cmd-Shift-A clears, Cmd-C copies the path
+- Cmd-Delete removes the selection, or the focused bubble when nothing is selected. Cmd-Z puts the last removal back
+- Esc closes the card or drops the focus. A mouse click never leaves a ring behind
+
 ## Remove
 
 - Remove is on the card of a clicked file, in the right click menu, and on Cmd-Delete. It always asks twice:
@@ -71,11 +92,10 @@ protected folders then show as locked bubbles
 
 ## Status
 
-Release 0.2 "Remove": everything above, one item at a time
+Release 1.0 "Select": everything above
 
 | Release | What you get |
 |---|---|
-| 1.0 Select | select many items across folders, the selected size always visible, remove them together |
 | 1.1 Fresh | live updates, open any folder, search, Russian |
 | 2.0 Quick Look | preview files like Finder |
 | 3.0 Inside archives | see what is inside a zip without unpacking it |

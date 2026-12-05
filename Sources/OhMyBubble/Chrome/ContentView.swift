@@ -25,7 +25,7 @@ struct ContentView: View {
                 }
                 if let toast = state.toast {
                     ToastView(state: state, toast: toast)
-                        .padding(.bottom, WindowFit.bottomBar + 14)
+                        .padding(.bottom, WindowFit.bottomBar + 14 + (state.selection.isEmpty ? 0 : 44))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .transition(.opacity)
                 }
@@ -47,11 +47,22 @@ struct ContentView: View {
                         .padding(.bottom, 8)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                if !state.selection.isEmpty {
+                    // floats over the picture like every other panel: the bubbles keep their size
+                    SelectionTray(state: state)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 Divider()
                 BottomBar(state: state)
                     .background(.bar)
             }
             .animation(.easeOut(duration: 0.2), value: state.showsActivity && (state.scanning || state.justFinished))
+            .animation(.easeOut(duration: 0.2), value: state.selection.isEmpty)
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {

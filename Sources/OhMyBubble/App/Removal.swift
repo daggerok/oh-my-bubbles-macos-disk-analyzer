@@ -14,6 +14,8 @@ struct RemovalRequest: Identifiable {
     var step = 1
     /// Found right before dialog 2: path -> why this one stays
     var refusals: [String: String] = [:]
+    /// Made from the selection: a finished removal clears it
+    var fromSelection = false
 
     var going: [RemovalItem] { items.filter { refusals[$0.path] == nil } }
     var size: Int64 { going.reduce(0) { $0 + $1.size } }
@@ -37,9 +39,9 @@ extension AppState {
         return RemovalItem(path: path, fileID: item.id, size: item.size, flags: item.flags)
     }
 
-    /// Cmd-Delete and the Remove buttons: the clicked bubble, else the one under the pointer
+    /// Cmd-Delete: the selection when there is one, else the focused bubble, the open card or the pointer
     func removeCurrent() {
-        if let item = pinned?.item ?? hover?.item { requestRemoval(of: [item]) }
+        if !selection.isEmpty { removeSelection() } else if let item = currentItem { requestRemoval(of: [item]) }
     }
 
     func requestRemoval(of levelItems: [LevelItem]) {
@@ -47,10 +49,11 @@ extension AppState {
     }
 
     /// Opens dialog 1. Blocked items are listed there and never reach the remover
-    func requestRemoval(_ candidates: [RemovalItem]) {
+    func requestRemoval(_ candidates: [RemovalItem], fromSelection: Bool = false) {
         guard removal == nil, !candidates.isEmpty else { return }
         unpin()
         var request = RemovalRequest(items: [])
+        request.fromSelection = fromSelection
         for item in candidates.sorted(by: { $0.size > $1.size }) {
             switch remover.policy.verdict(path: item.path, flags: item.flags) {
             case .blocked(let reason): request.blocked.append((item.path, reason))
@@ -60,10 +63,15 @@ extension AppState {
             case .allowed: request.items.append(item)
             }
         }
-        if request.items.contains(where: { !$0.flags.isDisjoint(with: [.clone, .hardLink]) }) {
-            request.warnings.append("Some items share space with files you keep, removing them frees less")
-        }
         removal = request
+        // what the removal really frees: walked on disk while the first dialog is read
+        removalMeasure = nil
+        let id = request.id
+        let paths = request.items.map(\.path)
+        Task {
+            let measured = await Task.detached { FreedSpaceMeter.measure(paths) }.value
+            if removal?.id == id { removalMeasure = measured }
+        }
     }
 
     func cancelRemoval() { removal = nil }
@@ -113,6 +121,7 @@ extension AppState {
             show(toast)
             guard !remover.dryRun, !done.isEmpty else { return }
             canUndo = remover.canUndo
+            if request.fromSelection { selection.clear() }
             await forget(done.map(\.path))
         }
     }
@@ -202,6 +211,8 @@ extension AppState {
         add("Copy Path") { [weak self] in self?.copyPath(item) }
         menu.addItem(.separator())
         let verdict = protection(of: item)
+        let chosen = selectionState(of: item) == .selected
+        add(chosen ? "Deselect" : "Select", enabled: chosen || !verdict.isBlocked) { [weak self] in self?.toggleSelection(item) }
         add("Remove...", enabled: !verdict.isBlocked) { [weak self] in self?.requestRemoval(of: [item]) }
         if case .blocked(let reason) = verdict { add(reason, enabled: false) {} }
         NSMenu.popUpContextMenu(menu, with: event, for: canvas)
@@ -245,6 +256,51 @@ extension AppState {
                 requestRemoval(of: [item])
                 confirmFirst()
                 confirmSecond()
+            case "select", "select-remove":
+                // the second biggest folder without its first child, plus the smallest file of the level
+                @MainActor func info(_ path: [String]) -> SelectionRules.Info {
+                    readTree { tree in
+                        let found = tree.resolve(path)
+                        let item = tree.item(found.node)
+                        return SelectionRules.Info(size: item.size, fileID: item.id, flags: item.flags)
+                    } ?? SelectionRules.Info(size: 0)
+                }
+                let folders = level.items.filter { $0.isDirectory && $0.isReal }
+                guard let folder = folders.dropFirst().first ?? folders.first,
+                    let inner = readTree({ tree in tree.level(of: tree.resolve([folder.name]).node).first { $0.isDirectory }?.name }) ?? nil,
+                    let file = level.items.last(where: { !$0.isDirectory && $0.isReal })
+                else { exit(3) }
+                selection.set([folder.name], included: true, info: info([folder.name]))
+                selection.set([folder.name, inner], included: false, info: info([folder.name, inner]))
+                // a small file is not a record of the tree (those are folded per folder): its numbers come from the bubble
+                selection.set([file.name], included: true, info: SelectionRules.Info(size: file.size, fileID: file.id, flags: file.flags))
+                selectionChanged()
+                setFocus(level.items.first?.id)
+                guard options.demo == "select-remove" else { break }
+                guard options.trashRoot != nil, !remover.dryRun else { exit(2) }
+                @MainActor func picture() -> [String: Any] {
+                    ["names": level.items.map(\.name), "total": level.folder.size, "failures": toast?.failures ?? []]
+                }
+                try? await Task.sleep(for: .seconds(1))
+                var report: [String: Any] = [
+                    "selected": selection.total, "picks": selection.roots.count, "willFree": willFree ?? -1,
+                    "partial": selection.state(of: [folder.name]) == .partial, "before": picture(),
+                ]
+                removeSelection()
+                report["asked"] = removal?.items.map { $0.path.split(separator: "/").suffix(2).joined(separator: "/") } ?? []
+                confirmFirst()
+                confirmSecond()
+                try? await Task.sleep(for: .seconds(2))
+                report["afterRemove"] = picture()
+                report["selectionLeft"] = selection.roots.count
+                report["keptOnDisk"] = FileManager.default.fileExists(atPath: PathDisplay.join(rootPath, [folder.name, inner]))
+                undo()
+                try? await Task.sleep(for: .seconds(2))
+                report["afterUndo"] = picture()
+                let data = (try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])) ?? Data()
+                print(String(decoding: data, as: UTF8.self))
+                fflush(stdout)
+                exit(0)
             case "remove":
                 guard options.trashRoot != nil, !remover.dryRun else { exit(2) }
                 @MainActor func picture() -> [String: Any] {

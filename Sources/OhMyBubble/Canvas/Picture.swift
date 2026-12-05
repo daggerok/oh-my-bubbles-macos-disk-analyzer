@@ -18,6 +18,8 @@ struct Sprite {
     var ringWidth: Float = 1
     /// The scan is still reading below this folder: its ring breathes
     var pulse = false
+    /// 4 selected, 8 partly selected (the bits of the shader)
+    var mark: Float = 0
     var label: Label?
     /// Index of the level item this bubble stands for (bubbles of the level only)
     var item: Int?

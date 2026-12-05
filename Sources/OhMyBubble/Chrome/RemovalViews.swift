@@ -59,10 +59,13 @@ struct RemovalSheet: View {
                     }
                     if request.items.count > 5 { Text("and \(request.items.count - 5) more").foregroundStyle(.secondary) }
                 }
-                Text(state.permanent
-                    ? "\(ByteFormat.string(request.size)) on disk. About \(ByteFormat.string(request.size)) will be freed. This cannot be undone"
-                    : "\(ByteFormat.string(request.size)) on disk. About \(ByteFormat.string(request.size)) will be freed after you empty the Trash")
+                Text(state.permanent ? "\(amounts). This cannot be undone" : "\(amounts) after you empty the Trash")
                     .fixedSize(horizontal: false, vertical: true)
+                if let measure = state.removalMeasure, measure.kept > 0 {
+                    Label("\(ByteFormat.string(measure.kept)) is shared with copies you keep and stays on disk", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             ForEach(request.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -86,10 +89,10 @@ struct RemovalSheet: View {
             if going.isEmpty {
                 Text("Nothing will be removed")
             } else if state.permanent {
-                Text("\(what), \(ByteFormat.string(request.size)) will be deleted permanently. This cannot be undone")
+Text("\(what), \(ByteFormat.string(size)) will be deleted permanently. This cannot be undone")
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("\(what), \(ByteFormat.string(request.size)) will be moved to the Trash")
+Text("\(what), \(ByteFormat.string(size)) will be moved to the Trash")
                     .fixedSize(horizontal: false, vertical: true)
                 if going.count == 1, let target = state.remover.trashTarget(for: going[0].path) {
                     Text("It will be at \(state.shortPath(target))").font(.callout).foregroundStyle(.secondary)
@@ -102,6 +105,17 @@ struct RemovalSheet: View {
                 reasons(request.items.filter { request.refusals[$0.path] != nil }.prefix(4).map { ($0.path, request.refusals[$0.path] ?? "") })
             }
         }
+    }
+
+    /// Bytes on disk of what goes: measured on disk when ready (it also sees files the scan folded), else from the scan
+    private var size: Int64 {
+        guard request.refusals.isEmpty, let measure = state.removalMeasure else { return request.size }
+        return max(measure.onDisk, request.size)
+    }
+
+    private var amounts: String {
+        guard let measure = state.removalMeasure else { return "\(ByteFormat.string(request.size)) on disk. Counting what will be freed..." }
+        return "\(ByteFormat.string(size)) on disk. About \(ByteFormat.string(measure.freed)) will be freed"
     }
 
     private func reasons(_ rows: [(String, String)]) -> some View {

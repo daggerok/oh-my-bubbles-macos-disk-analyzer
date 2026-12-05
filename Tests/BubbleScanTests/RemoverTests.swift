@@ -211,3 +211,30 @@ import Testing
         #expect(exists(fixture.path + "/closed/a.bin"))
     }
 }
+
+@Suite struct FreedSpaceMeterTests {
+    @Test func clonesAndHardLinksFreeOnlyWhenAllCopiesGo() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let mb = 1 << 20
+        let original = try fixture.write("keep/original.bin", bytes: 4 * mb).path(percentEncoded: false)
+        try fixture.folder("copies")
+        try fixture.folder("links")
+        for index in 0..<3 { #expect(clonefile(original, fixture.path + "/copies/clone\(index).bin", 0) == 0) }
+        let linked = try fixture.write("links/a.bin", bytes: 2 * mb).path(percentEncoded: false)
+        #expect(link(linked, fixture.path + "/keep/b.bin") == 0)
+        try fixture.write("copies/plain.bin", bytes: 3 * mb)
+
+        // the clones without the original, one of two names: only the plain file comes back
+        let some = try #require(FreedSpaceMeter.measure([fixture.path + "/copies", linked]))
+        #expect(some.files == 5)
+        #expect(some.freed >= Int64(3 * mb) && some.freed < Int64(4 * mb))
+        #expect(some.kept >= Int64(6 * mb))
+        // everything: all of it comes back, each shared stream once
+        let all = try #require(FreedSpaceMeter.measure([fixture.path + "/copies", fixture.path + "/links", fixture.path + "/keep"]))
+        #expect(all.files == 7)
+        #expect(all.freed >= Int64(9 * mb) && all.freed < Int64(10 * mb))
+        #expect(all.kept == 0)
+        #expect(FreedSpaceMeter.measure([fixture.path + "/copies"], cancelled: { true }) == nil)
+    }
+}
