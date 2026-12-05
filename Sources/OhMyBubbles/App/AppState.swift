@@ -302,6 +302,7 @@ final class AppState {
         scannedAt = Date(timeIntervalSince1970: TimeInterval(tree.scannedAt))
         unreadable = Int(tree.unreadableCount)
         rebuild(animated: true)
+        findSuggestions()
         FileHandle.standardError.write(Data("cache shown: \(tree.count) nodes, \(String(format: "%.2f", Date().timeIntervalSince(began))) s\n".utf8))
     }
 
