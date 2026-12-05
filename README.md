@@ -107,11 +107,12 @@ protected folders then show as locked bubbles
 
 ## Status
 
-Release 1.0 "Select": everything above
+Release 1.1 "Fresh": everything above
 
 | Release | What you get |
 |---|---|
-| 1.1 Fresh | live updates, open any folder, search, Russian |
+| 1.2 Suggest | what is safe to remove, in plain words |
+| 1.3 Duplicates | files you have more than once |
 | 2.0 Quick Look | preview files like Finder |
 | 3.0 Inside archives | see what is inside a zip without unpacking it |
 
