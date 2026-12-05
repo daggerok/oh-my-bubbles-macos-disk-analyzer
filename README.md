@@ -38,8 +38,13 @@ protected folders then show as locked bubbles
   bubble; "Show Contents" on its card goes inside. A right click on any bubble gives the same actions
 - "N smaller items" is everything too small to draw. Click it to see those
 - The arrows button on top chooses who sits in the middle: biggest, newest, oldest, by name
-- While a scan runs the line at the bottom tells how far it is and which folder is being read. Click the line to
-  see what every scanner thread reads. Stop keeps what was read. Folders still being read have a breathing ring
+- While a scan runs the line at the bottom tells how much is read and which folder is being read. Click the line to
+  see what every scanner thread reads. The small ring at its start shows how far the scan is; a click on it (or Esc)
+  stops the scan and keeps what was read. Folders still being read have a breathing ring
+- While a scan fills the picture in, the bubbles stay where they are and only grow
+- A blue "N folders could not be read" in that line means your own folders the app was not let into; click it for
+  the full list with a filter and "Copy list". Folders only macOS itself can read are normal: they sit folded at the
+  end of that list (the small shield opens it when there is nothing else) and are not counted as a problem
 - The next launch shows the last picture at once and reads again only the folders that changed since
 - The window starts as a square around the bubble. Move and resize it as you like, the bubbles refit and the size is
   remembered; Window -> Fit to Bubble (Cmd-Option-0) brings the square back

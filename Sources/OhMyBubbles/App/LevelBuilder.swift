@@ -9,6 +9,8 @@ struct Level {
     /// Items of the bubbles, in the order of `circles`; the merged "smaller items" bubble is last when present
     var items: [LevelItem] = []
     var circles: [Circle] = []
+    /// The bubbles stayed where they were on screen (a scan is filling the level in); false for a fresh packing
+    var keptPlaces = false
     /// For each bubble: its biggest children with circles in the bubble's own unit circle
     var previews: [[(item: LevelItem, circle: Circle)]] = []
     /// How many real bubbles are shown (the merged one not counted)
@@ -28,13 +30,15 @@ enum LevelBuilder {
         (folder | LevelItem.aggregateBit) ^ (UInt64(skip) << 36)
     }
 
+    /// - anchors: where the bubbles of this folder are on screen right now (by item id). Given while a scan fills the
+    ///   level in, so they stay where they are instead of being packed again
     /// - detail: the small files of this folder listed on demand; nil while only their total is known
     /// - extra: made-up top-level items (system volume, hidden space)
     /// - radius: points per layout unit (half the height of the canvas area), it decides what is too small to draw
     /// - aspect: width over height of the canvas area the bubbles spread over
     static func build(
         tree: FileTree, path: [String], skip: Int, sort: SortMode, limit: Int, radius: Double, aspect: Double,
-        detail: [LevelItem]?, extra: [LevelItem]
+        detail: [LevelItem]?, extra: [LevelItem], anchors: [UInt64: Circle] = [:], aggregateAnchor: Circle? = nil
     ) -> Level {
         var level = Level()
         let found = tree.resolve(path)
@@ -59,9 +63,11 @@ enum LevelBuilder {
         let minRadius = min(6 / max(radius, 1), 0.2)
         let layout = LevelLayout.make(
             sizes: page.map(\.size), order: sort.order(page), limit: limit, minRadius: minRadius,
-            extraFoldedSize: unlisted?.size ?? 0, hasExtraFolded: unlisted != nil, aspect: aspect)
+            extraFoldedSize: unlisted?.size ?? 0, hasExtraFolded: unlisted != nil, aspect: aspect,
+            anchors: anchors.isEmpty ? nil : page.map { anchors[$0.id] }, aggregateAnchor: aggregateAnchor)
         level.items = layout.bubbles.map { page[$0.index] }
         level.circles = layout.bubbles.map(\.circle)
+        level.keptPlaces = layout.keptPlaces
         level.shown = layout.bubbles.count
         level.foldedCount = layout.folded.count
         level.hasUnlisted = unlisted != nil

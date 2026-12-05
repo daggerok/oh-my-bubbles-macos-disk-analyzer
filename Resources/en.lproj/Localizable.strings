@@ -49,9 +49,6 @@
 /* status line and activity panel */
 "Waiting for your answer" = "Waiting for your answer";
 "Showing scan from %@ · checking what changed..." = "Showing scan from %@ · checking what changed...";
-"Reading %@ again... %@" = "Reading %@ again... %@";
-"Showing scan from %@ · refreshing... %@" = "Showing scan from %@ · refreshing... %@";
-"Scanning... %@" = "Scanning... %@";
 "Refresh stopped · showing scan from %@" = "Refresh stopped · showing scan from %@";
 "Scan stopped · the picture is partial" = "Scan stopped · the picture is partial";
 "Up to date" = "Up to date";
@@ -64,9 +61,6 @@
 "%lld h ago" = "%lld h ago";
 "%lld d ago" = "%lld d ago";
 "Show what every scanner thread is reading" = "Show what every scanner thread is reading";
-"Stop" = "Stop";
-"Stop the scan and keep what was read" = "Stop the scan and keep what was read";
-"%@ folders unreadable" = "%@ folders unreadable";
 "Folders read" = "Folders read";
 "Files read" = "Files read";
 "Folders waiting" = "Folders waiting";
@@ -74,9 +68,6 @@
 "waiting" = "waiting";
 "Stopped" = "Stopped";
 "Done" = "Done";
-"Could not be read: they need Full Disk Access or administrator rights" = "Could not be read: they need Full Disk Access or administrator rights";
-"Could not be read: they need administrator rights" = "Could not be read: they need administrator rights";
-"Their sizes are unknown and count as hidden space" = "Their sizes are unknown and count as hidden space";
 "and %lld more" = "and %lld more";
 "about %@" = "about %@";
 "%lld s" = "%lld s";
@@ -424,3 +415,22 @@
 "%lld copies of \"%@\" already share their space: removing them frees nothing|other" = "%lld copies of \"%@\" already share their space: removing them frees nothing";
 "%lld copies of \"%@\" - keep one and free %@|one" = "%lld copy of \"%@\" - keep one and free %@";
 "%lld copies of \"%@\" - keep one and free %@|other" = "%lld copies of \"%@\" - keep one and free %@";
+
+/* Status bar and unreadable folders */
+"Copied" = "Copied";
+"Copy list" = "Copy list";
+"Filter by a part of the path" = "Filter by a part of the path";
+"Folders only macOS can read. This is normal" = "Folders only macOS can read. This is normal";
+"Reading again:" = "Reading again:";
+"Scanning..." = "Scanning...";
+"Showing scan from %@ · refreshing..." = "Showing scan from %@ · refreshing...";
+"Stop scan" = "Stop scan";
+"The permission of the folder does not let you in, or its disk is not connected. Their sizes are unknown and count as hidden space" = "The permission of the folder does not let you in, or its disk is not connected. Their sizes are unknown and count as hidden space";
+"They need Full Disk Access: click the lock in the toolbar. Their sizes are unknown and count as hidden space" = "They need Full Disk Access: click the lock in the toolbar. Their sizes are unknown and count as hidden space";
+"macOS keeps its own data here; only the system can read it. This is normal, nothing to clean there" = "macOS keeps its own data here; only the system can read it. This is normal, nothing to clean there";
+"%lld folders could not be read|one" = "%lld folder could not be read";
+"%lld folders could not be read|other" = "%lld folders could not be read";
+"%lld of your folders could not be read|one" = "%lld of your folders could not be read";
+"%lld of your folders could not be read|other" = "%lld of your folders could not be read";
+"%lld system folders only macOS can read|one" = "%lld system folder only macOS can read";
+"%lld system folders only macOS can read|other" = "%lld system folders only macOS can read";

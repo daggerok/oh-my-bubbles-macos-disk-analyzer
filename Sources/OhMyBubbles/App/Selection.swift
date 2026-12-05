@@ -182,7 +182,7 @@ extension AppState {
         case .open: openFocused()
         case .toggle: if let item = currentItem { toggleSelection(item) }
         case .escape:
-            if showsReview { showsReview = false } else if pinned != nil { unpin() } else { setFocus(nil) }
+            if showsReview { showsReview = false } else if pinned != nil { unpin() } else if focus != nil { setFocus(nil) } else if scanningLoud { stopScan() }
         }
     }
 

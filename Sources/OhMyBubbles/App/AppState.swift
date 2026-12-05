@@ -130,6 +130,11 @@ final class AppState {
     @ObservationIgnored var duplicateToken: Locked<Bool>?
     @ObservationIgnored var lastDuplicateRun = Date.distantPast
     @ObservationIgnored var lastRoundQuiet = false
+    /// What the finished folders of the running round added up to, when the round began, how many are done
+    @ObservationIgnored var roundBase = ScanEngine.Progress.none
+    @ObservationIgnored var roundStarted: Date?
+    @ObservationIgnored var roundSteps = 0
+    var unreadableOwn = 0
     var looksForDuplicates: Bool {
         didSet {
             Preferences.looksForDuplicates = looksForDuplicates
@@ -197,6 +202,8 @@ final class AppState {
     @ObservationIgnored private var scanActivity: NSObjectProtocol?
     @ObservationIgnored private var statusPace = RateLimiter(interval: 0.1)
     @ObservationIgnored private var picturePace = RateLimiter(interval: 0.25)
+    /// When the level of a running scan was last packed from scratch (system uptime)
+    @ObservationIgnored private var lastRepack: TimeInterval = 0
     @ObservationIgnored private var expectedBytes: Int64 = 0
     @ObservationIgnored let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
         .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -326,6 +333,7 @@ final class AppState {
         scannedAt = Date(timeIntervalSince1970: TimeInterval(tree.scannedAt))
         unreadable = Int(tree.unreadableCount)
         rebuild(animated: true)
+        countUnreadable()
         findSuggestions()
         FileHandle.standardError.write(Data("cache shown: \(tree.count) nodes, \(String(format: "%.2f", Date().timeIntervalSince(began))) s\n".utf8))
     }
@@ -472,10 +480,16 @@ final class AppState {
         scanning = true
         stopped = false
         justFinished = false
-        progress = ScanEngine.Progress.none
+        // the folders of one round are one job for the user: its numbers add up, its clock runs on
+        if scope == nil || roundStarted == nil {
+            roundBase = ScanEngine.Progress.none
+            roundStarted = Date()
+            roundSteps = 0
+            scanSeconds = 0
+        }
+        progress = roundBase
         activity = ScanEngine.Activity.none
-        scanStarted = Date()
-        scanSeconds = 0
+        scanStarted = roundStarted
         // what the scan should add up to, known before it starts: the used bytes of the Data volume
         expectedBytes = isBootDisk ? (siblings.first { $0.mountPoint == PathDisplay.dataVolume }?.used ?? volume.map { $0.total - $0.freeNow } ?? 0) : 0
         // for one folder: what it held last time
@@ -498,7 +512,7 @@ final class AppState {
         guard scanning, let engine else { return }
         let now = Date().timeIntervalSinceReferenceDate
         if statusPace.allows(at: now) {
-            progress = engine.progress
+            progress = ScanRound.sum(roundBase, engine.progress)
             activity = engine.activity
             scanSeconds = Date().timeIntervalSince(scanStarted ?? Date())
         }
@@ -513,12 +527,15 @@ final class AppState {
 
     /// The words of the status line while a scan runs: "about 62% · 2.1M items · 245 GB · 14 s"
     var progressText: String {
-        let state = ScanProgress(
-            scanned: progress.bytes, expected: expectedBytes, finished: false, sharedSpace: progress.sawSharedSpace,
-            unreadable: progress.unreadable, limited: limited)
-        var parts = [state.text, tr("%@ items", progress.entries.formatted(.number.notation(.compactName))), ByteFormat.string(progress.bytes), ScanProgress.elapsed(scanSeconds)]
-        parts.removeAll { $0.isEmpty }
-        return parts.joined(separator: " · ")
+        // the percent is the ring of the Stop control
+        return [tr("%@ items", progress.entries.formatted(.number.notation(.compactName))), ByteFormat.string(progress.bytes), ScanProgress.elapsed(scanSeconds)].joined(separator: " · ")
+    }
+
+    /// How far the scan is, 0...1; nil while nobody can tell (the ring spins)
+    var scanFraction: Double? {
+        ScanRound.fraction(
+            scanned: progress.bytes, expected: expectedBytes, scoped: scope != nil, stepsDone: roundSteps,
+            stepsLeft: rescanQueue.count + shallowQueue.count)
     }
 
     /// The folder one of the threads is reading right now, the way the user knows it
@@ -535,7 +552,11 @@ final class AppState {
         scanning = false
         if let scanActivity { ProcessInfo.processInfo.endActivity(scanActivity) }
         scanActivity = nil
-        progress = engine.progress
+        progress = ScanRound.sum(roundBase, engine.progress)
+        if scope != nil {
+            roundBase = progress
+            roundSteps += 1
+        }
         activity = ScanEngine.Activity.none
         justFinished = !liveRun
         Task {
@@ -548,6 +569,7 @@ final class AppState {
         guard complete else {
             // stopped: what was read stays on screen without the pulse, nothing is cached
             if scope != nil { self.engine = nil }
+            roundStarted = nil
             scope = nil
             rescanQueue = []
             shallowQueue = []
@@ -622,6 +644,7 @@ final class AppState {
             applyingEvent = 0
             applyingChanges = []
             let quiet = liveRun
+            roundStarted = nil
             lastRoundQuiet = quiet
             liveRun = false
             if isBootDisk { siblings = VolumeInfo.containerVolumes() }
@@ -632,6 +655,7 @@ final class AppState {
         }
         refreshSelection(with: tree)
         if nothingQueued {
+            countUnreadable()
             findSuggestions()
             // a loud scan always looks again; quiet rounds at most once in ten minutes
             findDuplicates(force: !lastRoundQuiet)
@@ -876,11 +900,20 @@ final class AppState {
         case .folder(let path, let skip):
             let radius = Double(canvas.levelRadius)
             let key = path.joined(separator: "/")
+            // while a scan fills this level in, its bubbles keep their places: only sizes change, nothing jumps
+            var anchors: [UInt64: Circle] = [:]
+            var aggregateAnchor: Circle?
+            if scanning, showsEngine, animated, level.circles.count == level.items.count {
+                for (item, circle) in zip(level.items, level.circles) {
+                    if item.flags.contains(.aggregate) { aggregateAnchor = circle } else { anchors[item.id] = circle }
+                }
+            }
             let built = readTree { tree in
                 LevelBuilder.build(
                     tree: tree, path: path, skip: skip, sort: sort, limit: bubbleLimit, radius: radius,
                     aspect: Double(canvas.levelAspect),
-                    detail: details[key], extra: path.isEmpty ? extras(scanned: tree.size[0]) : [])
+                    detail: details[key], extra: path.isEmpty ? extras(scanned: tree.size[0]) : [],
+                    anchors: anchors, aggregateAnchor: aggregateAnchor)
             }
             guard let built else {
                 level = Level()
@@ -898,6 +931,12 @@ final class AppState {
                 history.replaceCurrent(.folder(path: Array(path.prefix(built.matched)), skip: 0))
                 rebuild(animated: animated)
                 return
+            }
+            if !anchors.isEmpty, !built.keptPlaces {
+                // the places could not be kept (too much is new): a packing from scratch, at most once a second
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastRepack < 1 { return }
+                lastRepack = now
             }
             level = built
             scene.sprites = sprites(for: built, palette: palette, radius: radius)
@@ -963,18 +1002,42 @@ final class AppState {
     }
 
     /// Unreadable folders of the picture on screen, or of the running scan when that is what is shown
-    var unreadableNow: Int { scanning && showsEngine ? progress.unreadable : unreadable }
+    /// Folders of the user's own that could not be read: the problem the status line names. Folders only macOS
+    /// may read are normal and are not counted here; known when a picture is complete
+    var unreadableNow: Int { scanning && showsEngine ? 0 : unreadableOwn }
+    /// Folders only macOS can read, in the picture on screen
+    var unreadableSystem: Int { scanning && showsEngine ? 0 : max(unreadable - unreadableOwn, 0) }
 
-    /// Paths of folders the scan could not read, for the list behind the status line
-    func unreadableFolders(limit: Int = 200) -> [String] {
+    /// Every folder the scan could not read, the way the user knows the paths
+    func unreadableFolders() -> [String] {
         readTree { tree in
             var result: [String] = []
             for node in 0..<UInt32(tree.count) where tree.flags(of: node).contains(.unreadable) {
                 result.append(PathDisplay.friendly(PathDisplay.join(tree.rootPath, tree.components(of: node)), firmlinks: firmlinks))
-                if result.count == limit { break }
             }
             return result
         } ?? []
+    }
+
+    /// Counts the user's own unreadable folders of the picture, off the main thread
+    func countUnreadable() {
+        guard let tree = readTree({ $0 }), tree.unreadableCount > 0 else {
+            unreadableOwn = 0
+            return
+        }
+        let firmlinks = self.firmlinks
+        let homePath = "/" + home
+        Task {
+            let own = await Task.detached { () -> Int in
+                var own = 0
+                for node in 0..<UInt32(tree.count) where tree.flags(of: node).contains(.unreadable) {
+                    let path = PathDisplay.friendly(PathDisplay.join(tree.rootPath, tree.components(of: node)), firmlinks: firmlinks)
+                    if UnreadableFolders.kind(of: path, home: homePath) == .yours { own += 1 }
+                }
+                return own
+            }.value
+            unreadableOwn = own
+        }
     }
 
     func clearCache() {
