@@ -23,3 +23,5 @@ jobs:
         run: make smoke
       - name: memory and quit check (skips itself without a window)
         run: make memcheck
+      - name: release signing keeps one requirement across builds (throwaway certificate)
+        run: scripts/release-sign-check.sh

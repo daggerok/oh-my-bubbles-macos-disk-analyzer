@@ -12,6 +12,8 @@ rm -rf "dist/Oh my Bubbles.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/OhMyBubbles"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# the launcher travels inside the app, so the one-command install can link it without the source
+cp scripts/oh-my-bubbles "$APP/Contents/Resources/oh-my-bubbles"
 find Resources -mindepth 1 -maxdepth 1 ! -name Info.plist -exec cp -R {} "$APP/Contents/Resources/" \;
 
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}')}"

@@ -6,7 +6,7 @@ nothing leaves your Mac
 
 ## Start
 
-Needs a Mac with macOS 26 and Xcode (or the Xcode command line tools). From any folder:
+Today the app is built on your Mac. It needs macOS 26 and Xcode (or the Xcode command line tools). From any folder:
 
 ```sh
 git clone https://github.com/daggerok/oh-my-bubbles-macos-disk-analyzer
@@ -16,6 +16,24 @@ make -C oh-my-bubbles-macos-disk-analyzer run
 Next time just type `oh-my-bubbles` in a terminal, or open "Oh my Bubbles" from Spotlight or `~/Applications`
 
 Update: `git pull` and `make run` again. Remove the app: `make uninstall`
+
+### One command, no Xcode (coming soon)
+
+Not working yet: there is no published release so far. When the first one is out, a Mac with macOS 26 needs only
+this line in the Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/daggerok/oh-my-bubbles-macos-disk-analyzer/main/install.sh | sh
+```
+
+- It downloads the ready app, puts it into `~/Applications` and adds the `oh-my-bubbles` command. Nothing needs an
+  administrator password
+- The first launch asks once for Full Disk Access (see below), nothing else. A download made this way is not
+  stopped by the "app from an unidentified developer" question
+- Update: quit the app and run the same line again. Full Disk Access stays
+- Remove: the same line ending with `| sh -s -- --uninstall`
+- Later the app may get a paid Apple Developer ID and notarization (a DMG without any warning). The line above
+  stays the same
 
 ## First launch
 
@@ -223,6 +241,28 @@ make smoke    # the app scans a made-up folder, draws a frame, removes and puts 
 make memcheck # the app on a made-up big folder: fails over 300 MB of memory or a quit longer than 0.5 s
 make icon     # draws the app icon again from scripts/make-icon.swift
 ```
+
+### Releases
+
+Nothing publishes a release by itself: not a tag, not a merge. The first release comes when the owner has tested
+the app and says so. The checklist for that day:
+
+1. Once: `scripts/make-release-cert.sh` makes the self-signed certificate and prints the two `gh secret set`
+   commands (`RELEASE_CERT_P12`, `RELEASE_CERT_PASSWORD`). Keep a copy of the certificate in a password manager and
+   remove the folder it printed. The same certificate signs every release, which is why Full Disk Access survives
+   an update; a new certificate means every user is asked again
+2. The version is merged, tagged (`v1.4.0`) and its `Resources/Info.plist` says the same number
+3. GitHub -> Actions -> release -> Run workflow: type the tag, leave "publish" off. The run builds, signs and
+   keeps `OhMyBubbles.zip` as an artifact of the run. Without the secrets it says so and the app stays ad-hoc signed
+4. Try the artifact: `OH_MY_BUBBLES_ZIP=~/Downloads/OhMyBubbles.zip sh install.sh`
+   A zip saved by a browser carries the quarantine mark, so that copy may get the Gatekeeper question; the real
+   install downloads with curl and has no such mark (checked: a curl download from GitHub has only
+   `com.apple.provenance`, and the app installed by the command has no quarantine mark at all)
+5. Run the workflow again with "publish" on: it creates the GitHub Release with the zip. From then on the one
+   command of the Start section works, and the "coming soon" there goes away
+
+`make run` keeps signing with your own Apple Development identity. An app from a release is signed with the
+release certificate, so macOS sees the two as different apps for Full Disk Access: switching between them asks again
 
 - Swift 6, Swift Package Manager only, no Xcode project and no third-party packages
 - `Sources/BubbleCore` pure logic with the tests, `Sources/BubbleScan` system calls, `Sources/OhMyBubbles` the app
