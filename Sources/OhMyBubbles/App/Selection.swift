@@ -197,7 +197,7 @@ extension AppState {
     /// Return and Cmd-Down: what a click on the focused bubble does
     func openFocused() {
         if history.current == .disk {
-            go(to: .folder(path: [], skip: 0))
+            if rootFile == nil { go(to: .folder(path: [], skip: 0)) }
         } else if let focus, let index = level.items.firstIndex(where: { $0.id == focus }) {
             activate(index, at: canvas.center(of: focus) ?? CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY))
         }

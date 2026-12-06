@@ -180,6 +180,14 @@ enum Localization {
 struct LaunchOptions {
     /// Scan this folder instead of the boot disk; no cache, no questions
     var root: String?
+    /// `oh-my-bubbles <folder>`: the folder is the first bubble, the way the disk is (owner request R26)
+    var startsAtRoot = false
+    /// `oh-my-bubbles <file>`: one bubble of that file, nothing to open
+    var rootFile: String?
+    /// `oh-my-bubbles <something else>`: the text as typed; the app shows the disk and says so
+    var badArgument: String?
+    /// The path argument before it was looked at
+    var given: String?
     /// Scan `root`, draw one frame, print the level as JSON and quit
     var smoke = false
     var output: String?
@@ -191,6 +199,8 @@ struct LaunchOptions {
     var slow: Double = 1
     /// Stops every animation at this part of its way (0...1), to look at one moment of a transition
     var freeze: Double?
+    /// Prints what the first picture is (one JSON line) and quits: the check of `oh-my-bubbles <path>`
+    var printStart = false
     /// The remover logs what it would do and touches nothing
     var dryRun = false
     /// Quits by itself this many seconds after the launch, the way Cmd-Q does, and prints how long the quit took
@@ -226,6 +236,8 @@ struct LaunchOptions {
             case "--slow": options.slow = max(Double(value() ?? "") ?? 1, 0.1)
             case "--freeze": options.freeze = Double(value() ?? "").map { min(max($0, 0), 1) }
             case "--dry-run": options.dryRun = true
+            case "--open": options.given = value()
+            case "--report-start": options.printStart = true
             case "--quit-after": options.quitAfter = Double(value() ?? "")
             case "--memory-limit-mb": options.memoryLimitMB = Int(value() ?? "")
             case "--trash-root": options.trashRoot = value().map(absolute)
@@ -234,17 +246,42 @@ struct LaunchOptions {
                 options.dryRun = options.demo != "remove" && options.demo != "select-remove"
             default:
                 let argument = arguments[index]
+                // how the launcher and Scan Folder hand a path over, in one word. AppKit reads the arguments in pairs
+                // ("-key value") and takes a word left without a pair for a document to open: then no window comes
+                // up at all. One word that starts with a dash is never such a document, wherever it stands
+                if argument.hasPrefix("--open=") {
+                    options.given = String(argument.dropFirst("--open=".count))
+                    index += 1
+                    continue
+                }
                 if argument.hasPrefix("-") {
                     // a setting given the AppKit way ("-theme dark"): its value is not a folder
                     if index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") { index += 1 }
-                } else if options.root == nil {
+                } else if options.given == nil {
                     // `oh-my-bubbles ~/Downloads`: that folder instead of the disk
-                    options.root = argument
+                    options.given = argument
                 }
             }
             index += 1
         }
         options.root = options.root.map(absolute)
+        if let given = options.given, options.root == nil {
+            let files = FileManager.default
+            let target = LaunchTarget.resolve(given, from: files.currentDirectoryPath, home: NSHomeDirectory()) { path in
+                var folder: ObjCBool = false
+                guard files.fileExists(atPath: path, isDirectory: &folder) else { return nil }
+                return folder.boolValue ? .folder : .file
+            }
+            // a link shows what it points to, under its real path
+            func real(_ path: String) -> String { URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false) }
+            switch target {
+            case .folder(let path):
+                options.root = absolute(real(path))
+                options.startsAtRoot = true
+            case .file(let path): options.rootFile = absolute(real(path))
+            case .invalid(let text): options.badArgument = text
+            }
+        }
         return options
     }
 

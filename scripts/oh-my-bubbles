@@ -1,4 +1,43 @@
 #!/bin/sh
-# Opens Oh my Bubbles through LaunchServices, so the app (not the terminal) is the process macOS checks for Full Disk Access
-if [ $# -gt 0 ]; then exec open -a "Oh my Bubbles" --args "$@"; fi
+# Opens Oh my Bubbles through LaunchServices, so the app (not the terminal) is the process macOS checks for Full Disk Access.
+# `oh-my-bubbles <folder or file>` shows that folder or file in a window of its own. The app starts in `/`, so a path
+# is made absolute here, from the folder the command was typed in
+NEW=""
+PREVIOUS=""
+COUNT=$#
+while [ "$COUNT" -gt 0 ]; do
+  ARG="$1"
+  shift
+  COUNT=$((COUNT - 1))
+  IS_PATH=""
+  case "$ARG" in
+    -*) ;;
+    *)
+      # a word after an option is the value of that option, unless something with that name is right here
+      case "$PREVIOUS" in
+        -*) if [ -e "$ARG" ]; then IS_PATH=1; fi ;;
+        *) IS_PATH=1 ;;
+      esac
+      ;;
+  esac
+  PREVIOUS="$ARG"
+  if [ -n "$IS_PATH" ]; then
+    NEW="-n"
+    case "$ARG" in
+      /*) ;;
+      "~") ARG="$HOME" ;;
+      "~/"*) ARG="$HOME/${ARG#??}" ;;
+      *) ARG="${PWD%/}/$ARG" ;;
+    esac
+    # in one word with --open=: AppKit takes a bare path for a document to open and then shows no window
+    ARG="--open=$ARG"
+  fi
+  set -- "$@" "$ARG"
+done
+# for checks: what would be passed, one argument per line, nothing is opened
+if [ -n "${OH_MY_BUBBLES_PRINT:-}" ]; then
+  for ARG in "$@"; do echo "$ARG"; done
+  exit 0
+fi
+if [ $# -gt 0 ]; then exec open $NEW -a "Oh my Bubbles" --args "$@"; fi
 exec open -a "Oh my Bubbles"

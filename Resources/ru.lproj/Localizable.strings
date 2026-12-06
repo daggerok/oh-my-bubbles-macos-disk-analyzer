@@ -496,3 +496,7 @@
 "%lld folders only macOS or their owners can read|one" = "%lld папка, которую читает только macOS или её владелец";
 "%lld folders only macOS or their owners can read|few" = "%lld папки, которые читает только macOS или их владельцы";
 "%lld folders only macOS or their owners can read|many" = "%lld папок, которые читает только macOS или их владельцы";
+
+/* a path after the command (1.4, R26) */
+"'%@' is not a folder or a file, showing the whole disk" = "«%@» - не папка и не файл, показан весь диск";
+"%@ · %@ of the disk" = "%@ · %@ диска";

@@ -479,3 +479,7 @@
 "macOS keeps its own data here; only the system can read it" = "macOS keeps its own data here; only the system can read it";
 "%lld folders only macOS or their owners can read|one" = "%lld folder only macOS or its owner can read";
 "%lld folders only macOS or their owners can read|other" = "%lld folders only macOS or their owners can read";
+
+/* a path after the command (1.4, R26) */
+"'%@' is not a folder or a file, showing the whole disk" = "'%@' is not a folder or a file, showing the whole disk";
+"%@ · %@ of the disk" = "%@ · %@ of the disk";

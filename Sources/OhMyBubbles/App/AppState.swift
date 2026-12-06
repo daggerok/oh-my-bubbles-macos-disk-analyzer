@@ -178,6 +178,8 @@ final class AppState {
     @ObservationIgnored private var showsEngine = false
     @ObservationIgnored private(set) var rootPath = PathDisplay.dataVolume
     @ObservationIgnored private(set) var isBootDisk = true
+    /// `oh-my-bubbles <file>`: the name and the size of the one bubble
+    @ObservationIgnored private(set) var rootFile: (name: String, size: Int64)?
     @ObservationIgnored private(set) var firmlinks: [String] = []
     @ObservationIgnored var remover: Remover
     @ObservationIgnored private(set) var rescanQueue: [[String]] = []
@@ -340,6 +342,20 @@ final class AppState {
             MainActor.assumeIsolated { self?.stopEverythingForQuit() }
         }
         volume = try? VolumeInfo.boot()
+        if let file = options.rootFile {
+            // one file: its bubble is the whole picture, nothing is scanned and nothing can be opened
+            let url = URL(filePath: file)
+            let values = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+            rootFile = (url.lastPathComponent, Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0))
+            rootPath = (file as NSString).deletingLastPathComponent
+            isBootDisk = false
+            rebuild(animated: false)
+            printStart()
+            return
+        }
+        if let bad = options.badArgument {
+            show(Toast(lines: [], failures: [tr("'%@' is not a folder or a file, showing the whole disk", bad)]))
+        }
         if let root = options.root {
             rootPath = root
             isBootDisk = false
@@ -355,6 +371,7 @@ final class AppState {
                 history.visit(last)
             }
             rebuild(animated: false)
+            printStart()
             Task {
                 // the last picture first (a fraction of a second), then the question of access and the fresh scan
                 await loadCache()
@@ -362,9 +379,26 @@ final class AppState {
             }
             return
         }
-        history.visit(.folder(path: options.path, skip: 0))
+        // a folder typed after the command starts as one bubble, like the disk; the checks start inside it
+        if !options.startsAtRoot { history.visit(.folder(path: options.path, skip: 0)) }
         rebuild(animated: false)
+        printStart()
         decideAccess()
+    }
+
+    /// `--report-start`: the first picture in one JSON line, then the app quits before it reads anything
+    private func printStart() {
+        guard options.printStart else { return }
+        let report: [String: Any] = [
+            "location": history.current == .disk ? "first bubble" : "inside", "name": level.items.first?.name ?? "",
+            "bubbles": level.items.count, "folder": rootFile == nil, "wholeDisk": isBootDisk,
+            "root": rootFile == nil ? rootPath : PathDisplay.join(rootPath, [rootFile?.name ?? ""]),
+            "notice": toast?.failures.first ?? "",
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]) {
+            print(String(decoding: data, as: UTF8.self))
+        }
+        exit(0)
     }
 
     /// Following the disk cannot make the picture true (see `ChangePlan.overflow`): the whole disk is read again
@@ -926,7 +960,7 @@ final class AppState {
         let item = level.items[index]
         switch history.current {
         case .disk:
-            go(to: .folder(path: [], skip: 0))
+            if rootFile == nil { go(to: .folder(path: [], skip: 0)) }
         case .folder(let path, let skip):
             if item.flags.contains(.aggregate) {
                 if level.foldedCount > 0 { go(to: .folder(path: path, skip: skip + level.shown)) } else { loadDetail(path) }
@@ -1046,6 +1080,26 @@ final class AppState {
         switch history.current {
         case .disk:
             level = Level()
+            if !isBootDisk {
+                // a folder or a file given on the command line: one bubble, the ring is its share of the disk
+                let size = rootFile?.size ?? readTree { $0.size.first ?? 0 } ?? 0
+                let name = rootFile?.name ?? rootName
+                let item = LevelItem(id: LevelItem.rootID, name: name, size: size, flags: rootFile == nil ? .directory : [])
+                level.items = [item]
+                level.folder = item
+                let radius = LevelLayout.rootRadius(aspect: Double(canvas.levelAspect))
+                let whole = volume?.total ?? 0
+                let share = ByteFormat.fraction(size, of: whole)
+                let sizeLine = size == 0 && scanning ? tr("Scanning...")
+                    : whole > 0 ? tr("%@ · %@ of the disk", ByteFormat.string(size), ByteFormat.percent(share)) : ByteFormat.string(size)
+                scene.sprites = [Sprite(
+                    id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: Float(radius), fill: palette.containerFill, ring: palette.accent,
+                    style: .gauge, gauge: Float(share), ringWidth: Float(max(radius * Double(canvas.levelRadius) * 0.034, 10)),
+                    label: Sprite.Label(lines: [
+                        name, sizeLine, PathDisplay.friendly(rootFile == nil ? rootPath : PathDisplay.join(rootPath, [name]), firmlinks: firmlinks),
+                    ], dark: !canvas.isDark), item: 0)]
+                break
+            }
             guard let volume else { break }
             let item = LevelItem(id: LevelItem.rootID, name: volume.name, size: volume.used, flags: .directory)
             level.items = [item]

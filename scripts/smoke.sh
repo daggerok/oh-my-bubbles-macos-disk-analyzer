@@ -3,6 +3,7 @@
 # Everything stays inside .build of this repo. Skips itself on a machine without a window session or a Metal device
 set -eu
 cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
 
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/OhMyBubbles"
@@ -73,5 +74,34 @@ case "$REPORT" in *'"afterRemove":{"failures":[],"names":["big","medium","small"
 case "$REPORT" in *'"keptOnDisk":true'*) ;; *) fail "the excluded folder was removed" ;; esac
 case "$REPORT" in *'"afterUndo":{"failures":[],"names":["big","medium","top.bin","small"],"total":39911424}'*) ;; *) fail "undo did not bring the selection back" ;; esac
 [ -f "$WORK/fixture/medium/deeper/photo.jpg" ] && [ -f "$WORK/fixture/medium/archive.zip" ] || fail "files are missing after the undo"
+
+# `oh-my-bubbles <path>`: the launcher makes the path absolute, the app starts with one bubble of the folder or the
+# file, and a wrong path gives the whole disk with a notice
+start_report() {
+  "$BIN" "$@" --report-start > "$WORK/start.json" 2>> "$WORK/errors.log" &
+  PID=$!
+  WAITED=0
+  while kill -0 "$PID" 2>/dev/null; do
+    sleep 1
+    WAITED=$((WAITED + 1))
+    if [ "$WAITED" -ge 30 ]; then kill "$PID" 2>/dev/null || true; fail "no first picture in 30 s for: $*"; fi
+  done
+  cat "$WORK/start.json"
+}
+ln -s "$WORK/fixture/medium" "$WORK/link"
+ASKED="$(cd "$WORK" && OH_MY_BUBBLES_PRINT=1 sh "$ROOT/scripts/oh-my-bubbles" --dry-run fixture/medium)"
+[ "$ASKED" = "--dry-run
+--open=$WORK/fixture/medium" ] || fail "the launcher did not make the path absolute: $ASKED"
+ASKED="$(cd / && OH_MY_BUBBLES_PRINT=1 sh "$ROOT/scripts/oh-my-bubbles" Users)"
+[ "$ASKED" = "--open=/Users" ] || fail "the launcher from / gave: $ASKED"
+REPORT="$(start_report --dry-run "--open=$WORK/fixture/medium")"
+case "$REPORT" in *'"bubbles":1,"folder":true,"location":"first bubble","name":"medium","notice":""'*'"wholeDisk":false'*) ;; *) fail "a folder did not start as one bubble: $REPORT" ;; esac
+REPORT="$(start_report "--open=$WORK/fixture/top.bin")"
+case "$REPORT" in *'"bubbles":1,"folder":false,"location":"first bubble","name":"top.bin","notice":""'*) ;; *) fail "a file did not start as one bubble: $REPORT" ;; esac
+REPORT="$(start_report "--open=$WORK/link")"
+case "$REPORT" in *'"folder":true,"location":"first bubble","name":"medium"'*) ;; *) fail "a link did not show the folder it points to: $REPORT" ;; esac
+REPORT="$(start_report "--open=$WORK/nothing-here")"
+case "$REPORT" in *'"name":"'*'","notice":"'*'nothing-here'*'is not a folder or a file, showing the whole disk"'*'"wholeDisk":true'*) ;; *) fail "a wrong path did not give the disk and a notice: $REPORT" ;; esac
+
 rm -rf "$WORK"
 echo "smoke: ok"

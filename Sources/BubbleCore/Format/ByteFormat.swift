@@ -17,6 +17,15 @@ public enum ByteFormat {
     }
 
     /// Share of `part` in `whole` as 0...1, 0 when `whole` is not positive
+    /// A share of 0...1 as a percent the eye takes in at once: "34%", "2.4%", "<0.1%"
+    public static func percent(_ share: Double) -> String {
+        let value = min(max(share, 0), 1) * 100
+        if value == 0 { return "0%" }
+        if value < 0.1 { return "<0.1%" }
+        if value < 10 { return String(Int(value)) + "." + String(Int(value * 10) % 10) + "%" }
+        return String(Int(value.rounded())) + "%"
+    }
+
     public static func fraction(_ part: Int64, of whole: Int64) -> Double {
         guard whole > 0 else { return 0 }
         return min(max(Double(part) / Double(whole), 0), 1)
