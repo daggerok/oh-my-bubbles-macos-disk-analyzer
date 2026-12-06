@@ -53,6 +53,8 @@ struct SettingsView: View {
                     ? tr("Removed for good: it cannot be put back. The app still asks twice")
                     : tr("In the Trash everything keeps its full path, so it can be put back. The app still asks twice"))
             }
+            RemovedItemsPane(state: state)
+                .tabItem { Label(tr("Removed items"), systemImage: "clock.arrow.circlepath") }
             pane(tr("Advanced"), "gearshape.2") {
                 Toggle(tr("Show what the app itself uses"), isOn: $state.showsUsage)
                 Picker(tr("Memory limit of the app"), selection: $state.memoryBudget) {

@@ -496,3 +496,35 @@
 "%lld folders only macOS or their owners can read|one" = "%lld папка, которую читает только macOS или её владелец";
 "%lld folders only macOS or their owners can read|few" = "%lld папки, которые читает только macOS или их владельцы";
 "%lld folders only macOS or their owners can read|many" = "%lld папок, которые читает только macOS или их владельцы";
+
+/* a path after the command (1.4, R26) */
+"'%@' is not a folder or a file, showing the whole disk" = "«%@» - не папка и не файл, показан весь диск";
+"%@ · %@ of the disk" = "%@ · %@ диска";
+
+/* Settings -> Removed items (1.4, R28) */
+"Both ask twice. The first deletes only the items of this list that are in the Trash, the second everything the Trash holds" = "Оба действия спрашивают дважды. Первое удаляет только элементы этого списка, которые лежат в Корзине, второе - всё, что есть в Корзине";
+"Delete these from the Trash for good..." = "Удалить их из Корзины навсегда...";
+"Deleted from the Trash for good · %@" = "Удалено из Корзины навсегда · %@";
+"Do you want to empty the whole Trash?" = "Вы хотите очистить всю Корзину?";
+"Dry run: nothing was deleted" = "Пробный запуск: ничего не удалено";
+"Empty the whole Trash..." = "Очистить всю Корзину...";
+"Everything in the Trash is deleted for good, also what other apps and you put there: %@. It cannot be put back after that" = "Всё в Корзине будет удалено навсегда, включая то, что положили туда вы и другие приложения: %@. Вернуть после этого нельзя";
+"Not in the Trash" = "Не в Корзине";
+"Nothing was removed with this app yet" = "Через это приложение ещё ничего не удаляли";
+"Only what this app moved to the Trash: %@. It cannot be put back after that" = "Только то, что это приложение переместило в Корзину: %@. Вернуть после этого нельзя";
+"Put back" = "Вернуть";
+"Removed items" = "Удалённое";
+"The Trash holds %@" = "В Корзине %@";
+"The Trash is empty" = "Корзина пуста";
+"Yes, I want to delete" = "Да, хочу удалить";
+"Yes, I want to empty it" = "Да, хочу очистить";
+"deleted for good" = "удалено навсегда";
+"gone from the Trash" = "в Корзине уже нет";
+"in the Trash" = "в Корзине";
+"put back" = "возвращено";
+"%lld items could not be deleted|one" = "Не удалось удалить %lld элемент";
+"%lld items could not be deleted|few" = "Не удалось удалить %lld элемента";
+"%lld items could not be deleted|many" = "Не удалось удалить %lld элементов";
+"Do you want to delete %lld items from the Trash for good?|one" = "Вы хотите удалить %lld элемент из Корзины навсегда?";
+"Do you want to delete %lld items from the Trash for good?|few" = "Вы хотите удалить %lld элемента из Корзины навсегда?";
+"Do you want to delete %lld items from the Trash for good?|many" = "Вы хотите удалить %lld элементов из Корзины навсегда?";

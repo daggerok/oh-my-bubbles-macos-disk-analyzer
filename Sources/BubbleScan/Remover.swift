@@ -143,8 +143,10 @@ public struct Remover: Sendable {
     public var canUndo: Bool { !log.lastUndoable().isEmpty }
 
     /// Puts the items of the last removal to the Trash back where they were
-    public func undoLast() -> [RemovalOutcome] {
-        let records = log.lastUndoable()
+    public func undoLast() -> [RemovalOutcome] { putBack(log.lastUndoable()) }
+
+    /// Puts these removed items back where they were; each gets its own outcome
+    public func putBack(_ records: [RemovalRecord]) -> [RemovalOutcome] {
         var outcomes: [RemovalOutcome] = []
         var undone: [RemovalRecord] = []
         for record in records.reversed() {
@@ -178,5 +180,86 @@ public struct Remover: Sendable {
         }
         try? log.append(undone)
         return outcomes
+    }
+
+    // MARK: the Trash (owner request R28)
+
+    /// The Trash folders this remover puts things into: the made-up one of a check, else the Trash of the home
+    /// volume and of every other mounted volume that has one for this user
+    public func trashRoots() -> [String] {
+        if let trashRoot { return [trashRoot] }
+        var roots = [home + "/.Trash"]
+        for volume in (try? FileManager.default.contentsOfDirectory(atPath: "/Volumes")) ?? [] {
+            let root = "/Volumes/" + volume + "/.Trashes/\(uid)"
+            if RemovalLog.exists(root) { roots.append(root) }
+        }
+        return roots
+    }
+
+    /// True when `path` lies inside one of the Trash folders: the only place the two actions below delete in
+    public func isInTrash(_ path: String) -> Bool {
+        guard !path.contains("/../"), !path.hasSuffix("/..") else { return false }
+        return trashRoots().contains { path.hasPrefix($0 + "/") && path.count > $0.count + 1 }
+    }
+
+    /// Deletes for good the items this app moved to the Trash, and the folders it made there for them when they
+    /// are left empty. Nothing outside a Trash folder is ever touched
+    public func purge(_ records: [RemovalRecord]) -> [RemovalOutcome] {
+        var outcomes: [RemovalOutcome] = []
+        var purged: [RemovalRecord] = []
+        for record in records {
+            var outcome = RemovalOutcome(path: record.original, size: record.size, trash: record.trash, error: nil)
+            if let trash = record.trash, isInTrash(trash) {
+                if !RemovalLog.exists(trash) {
+                    outcome.error = tr("No longer in the Trash")
+                } else if !dryRun {
+                    do {
+                        try FileManager.default.removeItem(atPath: trash)
+                        for made in record.createdFolders.reversed() where isInTrash(made) { rmdir(made) }
+                    } catch {
+                        outcome.error = (error as NSError).localizedFailureReason ?? error.localizedDescription
+                    }
+                }
+            } else {
+                outcome.error = tr("Not in the Trash")
+            }
+            if outcome.error == nil, !dryRun {
+                var entry = record
+                entry.kind = .purged
+                entry.date = Date()
+                purged.append(entry)
+            }
+            outcomes.append(outcome)
+        }
+        try? log.append(purged)
+        return outcomes
+    }
+
+    /// Deletes for good everything that lies in the Trash folders, whoever put it there. Returns what failed
+    public func emptyTrash() -> [String] {
+        var failures: [String] = []
+        for root in trashRoots() {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [] {
+                let path = root + "/" + name
+                guard isInTrash(path), !dryRun else { continue }
+                do { try FileManager.default.removeItem(atPath: path) } catch {
+                    failures.append(tr("%@: %@", name, (error as NSError).localizedFailureReason ?? error.localizedDescription))
+                }
+            }
+        }
+        return failures
+    }
+
+    /// Bytes the Trash folders hold on disk
+    public func trashSize() -> Int64 {
+        var total: Int64 = 0
+        for root in trashRoots() {
+            guard let walker = FileManager.default.enumerator(
+                at: URL(filePath: root), includingPropertiesForKeys: [.totalFileAllocatedSizeKey], options: []) else { continue }
+            for case let url as URL in walker {
+                total += Int64((try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0)
+            }
+        }
+        return total
     }
 }

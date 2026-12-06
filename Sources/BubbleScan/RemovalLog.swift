@@ -5,7 +5,11 @@ public enum RemovalMode: String, Sendable, Codable { case trash, permanent }
 
 /// One line of the app's own removal log: what went where. The Trash itself gets no metadata (R11), undo reads this
 public struct RemovalRecord: Codable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case removed, undone, dryRun }
+    /// `purged`: deleted from the Trash for good from the Removed items list (owner request R28)
+    public enum Kind: String, Codable, Sendable { case removed, undone, dryRun, purged }
+
+    /// One removed thing across the lines of the log
+    public var key: String { batch + "\n" + original }
 
     public var date: Date
     /// One id for everything removed by one confirmed dialog
@@ -62,9 +66,53 @@ public struct RemovalLog: Sendable {
     /// The items of the newest removal to the Trash that was not put back yet
     public func lastUndoable() -> [RemovalRecord] {
         let all = records()
-        let undone = Set(all.filter { $0.kind == .undone }.map(\.batch))
-        guard let last = all.last(where: { $0.kind == .removed && $0.mode == .trash && !undone.contains($0.batch) })
+        let settled = Set(all.filter { $0.kind == .undone || $0.kind == .purged }.map(\.key))
+        guard let last = all.last(where: { $0.kind == .removed && $0.mode == .trash && !settled.contains($0.key) })
         else { return [] }
-        return all.filter { $0.batch == last.batch && $0.kind == .removed }
+        return all.filter { $0.batch == last.batch && $0.kind == .removed && !settled.contains($0.key) }
     }
+
+    /// Everything the app ever removed, newest first, with where each thing is now. `exists` looks at a path
+    public func removedItems(exists: (String) -> Bool = RemovalLog.exists) -> [RemovedItem] {
+        let all = records()
+        let putBack = Set(all.filter { $0.kind == .undone }.map(\.key))
+        let purged = Set(all.filter { $0.kind == .purged }.map(\.key))
+        return all.filter { $0.kind == .removed }.reversed().map { record in
+            let place: RemovedItem.Place
+            if putBack.contains(record.key) {
+                place = .putBack
+            } else if record.mode == .permanent || purged.contains(record.key) {
+                place = .deleted
+            } else if let trash = record.trash, exists(trash) {
+                place = .inTrash
+            } else {
+                place = .gone
+            }
+            return RemovedItem(record: record, place: place)
+        }
+    }
+
+    public static func exists(_ path: String) -> Bool {
+        var status = stat()
+        return lstat(path, &status) == 0
+    }
+}
+
+/// A line of the Removed items list
+public struct RemovedItem: Sendable, Equatable, Identifiable {
+    public enum Place: Sendable, Equatable {
+        /// Still where the app put it
+        case inTrash
+        /// Back at its place
+        case putBack
+        /// Deleted for good by this app: removed without the Trash, or deleted from the Trash in this list
+        case deleted
+        /// Not in the Trash any more and not by this app: the Trash was emptied or the item was moved by hand
+        case gone
+    }
+
+    public var record: RemovalRecord
+    public var place: Place
+    public var id: String { record.key }
+    public var name: String { record.original.split(separator: "/").last.map(String.init) ?? record.original }
 }

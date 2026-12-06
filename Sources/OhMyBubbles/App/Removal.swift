@@ -251,6 +251,7 @@ extension AppState {
                 searchText = "main"
             case "settings": break // the window opens in ContentView
             case "usage": drawUsagePicture()
+            case "removed": drawRemovedPicture()
             case "duplicates":
                 findDuplicates(force: true)
                 try? await Task.sleep(for: .seconds(2))

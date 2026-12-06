@@ -479,3 +479,33 @@
 "macOS keeps its own data here; only the system can read it" = "macOS keeps its own data here; only the system can read it";
 "%lld folders only macOS or their owners can read|one" = "%lld folder only macOS or its owner can read";
 "%lld folders only macOS or their owners can read|other" = "%lld folders only macOS or their owners can read";
+
+/* a path after the command (1.4, R26) */
+"'%@' is not a folder or a file, showing the whole disk" = "'%@' is not a folder or a file, showing the whole disk";
+"%@ · %@ of the disk" = "%@ · %@ of the disk";
+
+/* Settings -> Removed items (1.4, R28) */
+"Both ask twice. The first deletes only the items of this list that are in the Trash, the second everything the Trash holds" = "Both ask twice. The first deletes only the items of this list that are in the Trash, the second everything the Trash holds";
+"Delete these from the Trash for good..." = "Delete these from the Trash for good...";
+"Deleted from the Trash for good · %@" = "Deleted from the Trash for good · %@";
+"Do you want to empty the whole Trash?" = "Do you want to empty the whole Trash?";
+"Dry run: nothing was deleted" = "Dry run: nothing was deleted";
+"Empty the whole Trash..." = "Empty the whole Trash...";
+"Everything in the Trash is deleted for good, also what other apps and you put there: %@. It cannot be put back after that" = "Everything in the Trash is deleted for good, also what other apps and you put there: %@. It cannot be put back after that";
+"Not in the Trash" = "Not in the Trash";
+"Nothing was removed with this app yet" = "Nothing was removed with this app yet";
+"Only what this app moved to the Trash: %@. It cannot be put back after that" = "Only what this app moved to the Trash: %@. It cannot be put back after that";
+"Put back" = "Put back";
+"Removed items" = "Removed items";
+"The Trash holds %@" = "The Trash holds %@";
+"The Trash is empty" = "The Trash is empty";
+"Yes, I want to delete" = "Yes, I want to delete";
+"Yes, I want to empty it" = "Yes, I want to empty it";
+"deleted for good" = "deleted for good";
+"gone from the Trash" = "gone from the Trash";
+"in the Trash" = "in the Trash";
+"put back" = "put back";
+"%lld items could not be deleted|one" = "%lld item could not be deleted";
+"%lld items could not be deleted|other" = "%lld items could not be deleted";
+"Do you want to delete %lld items from the Trash for good?|one" = "Do you want to delete %lld item from the Trash for good?";
+"Do you want to delete %lld items from the Trash for good?|other" = "Do you want to delete %lld items from the Trash for good?";

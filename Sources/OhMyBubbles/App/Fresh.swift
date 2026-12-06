@@ -143,7 +143,7 @@ extension AppState {
         guard bundle.hasSuffix(".app") else { return }
         let task = Process()
         task.executableURL = URL(filePath: "/usr/bin/open")
-        task.arguments = ["-n", bundle, "--args", path]
+        task.arguments = ["-n", bundle, "--args", "--open=" + path]
         try? task.run()
     }
 
