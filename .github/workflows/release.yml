@@ -1,0 +1,65 @@
+name: release
+
+# Started by hand only: Actions -> release -> Run workflow. Pushing a tag or a commit never starts it, so no
+# release appears by surprise. With "publish" off (the default) the run only builds the app, signs it when the
+# certificate secrets exist, and keeps the zip as a workflow artifact
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag to build, for example v1.4.0"
+        required: true
+        type: string
+      publish:
+        description: "Create the GitHub Release with the zip (off: only an artifact of this run)"
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - name: the tag and the app version agree
+        run: |
+          APP_VERSION="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+          [ "v$APP_VERSION" = "$VERSION" ] || { echo "the tag is $VERSION but Info.plist says $APP_VERSION"; exit 1; }
+      - run: swift test
+      - name: app bundle
+        run: SIGN_IDENTITY=- make app
+      - name: sign with the release certificate (skips itself without the secrets)
+        env:
+          RELEASE_CERT_P12: ${{ secrets.RELEASE_CERT_P12 }}
+          RELEASE_CERT_PASSWORD: ${{ secrets.RELEASE_CERT_PASSWORD }}
+        run: scripts/release-sign.sh
+      - name: zip
+        run: |
+          ditto -c -k --keepParent "dist/Oh my Bubbles.app" dist/OhMyBubbles.zip
+          shasum -a 256 dist/OhMyBubbles.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OhMyBubbles-${{ inputs.version }}
+          path: dist/OhMyBubbles.zip
+          if-no-files-found: error
+      - name: publish the release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_CERT: ${{ secrets.RELEASE_CERT_P12 != '' }}
+        run: |
+          [ "$HAS_CERT" = "true" ] || { echo "no release certificate in the secrets: an ad-hoc signed app is not published"; exit 1; }
+          gh release create "$VERSION" dist/OhMyBubbles.zip --verify-tag --title "Oh my Bubbles ${VERSION#v}" --generate-notes
