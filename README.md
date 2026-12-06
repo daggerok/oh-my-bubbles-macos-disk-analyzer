@@ -255,6 +255,9 @@ the app and says so. The checklist for that day:
 3. GitHub -> Actions -> release -> Run workflow: type the tag, leave "publish" off. The run builds, signs and
    keeps `OhMyBubbles.zip` as an artifact of the run. Without the secrets it says so and the app stays ad-hoc signed
 4. Try the artifact: `OH_MY_BUBBLES_ZIP=~/Downloads/OhMyBubbles.zip sh install.sh`
+   A zip saved by a browser carries the quarantine mark, so that copy may get the Gatekeeper question; the real
+   install downloads with curl and has no such mark (checked: a curl download from GitHub has only
+   `com.apple.provenance`, and the app installed by the command has no quarantine mark at all)
 5. Run the workflow again with "publish" on: it creates the GitHub Release with the zip. From then on the one
    command of the Start section works, and the "coming soon" there goes away
 
