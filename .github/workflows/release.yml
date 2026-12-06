@@ -34,6 +34,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.version }}
+      # the release scripts come from the commit this workflow runs from, not from the tag: an older tag may not
+      # have them yet (v1.4.0 was tagged before scripts/release-sign.sh existed)
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: scripts
       - name: the tag and the app version agree
         run: |
           APP_VERSION="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
@@ -45,7 +52,7 @@ jobs:
         env:
           RELEASE_CERT_P12: ${{ secrets.RELEASE_CERT_P12 }}
           RELEASE_CERT_PASSWORD: ${{ secrets.RELEASE_CERT_PASSWORD }}
-        run: scripts/release-sign.sh
+        run: .release-tools/scripts/release-sign.sh "$GITHUB_WORKSPACE/dist/Oh my Bubbles.app"
       - name: zip
         run: |
           ditto -c -k --keepParent "dist/Oh my Bubbles.app" dist/OhMyBubbles.zip
