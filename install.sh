@@ -35,9 +35,11 @@ main() {
     rm -rf "${INSTALLED:?}"
     rm -f "${BIN_DIR:?}/oh-my-bubbles" "${BIN_DIR:?}/ohmybubbles"
     echo "removed $INSTALLED and the oh-my-bubbles command"
-    echo "your settings and the saved picture of the disk stay. To remove them too:"
+    echo "your settings, the saved picture of the disk and the removal log stay. To remove them too:"
     echo "  defaults delete io.github.daggerok.ohmybubbles"
-    echo "  rm -r \"\$HOME/Library/Application Support/Oh my Bubbles\""
+    echo "  rm -rf ~/Library/Caches/io.github.daggerok.ohmybubbles"
+    echo "  rm -rf ~/Library/Application\\ Support/io.github.daggerok.ohmybubbles"
+    echo "  tccutil reset SystemPolicyAllFiles io.github.daggerok.ohmybubbles"
     exit 0
   fi
 
