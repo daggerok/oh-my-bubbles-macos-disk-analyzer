@@ -61,7 +61,7 @@ struct ResourcePolicyTests {
         let busy = ResourcePolicy.plan(inputs { $0.othersBusy = 0.7 })
         #expect(busy.threads == 2)
         #expect(busy.reason == .busy)
-        #expect(!busy.duplicates)
+        #expect(busy.duplicates)
         let saving = ResourcePolicy.plan(inputs { $0.lowPower = true })
         #expect(saving.threads == 2)
         #expect(saving.reason == .lowPower)
@@ -100,6 +100,12 @@ struct ResourcePolicyTests {
         #expect(ResourcePolicy.cpuPercent(cpuSeconds: 10, earlier: 9, wallSeconds: 0) == 0)
         #expect(abs(ResourcePolicy.othersBusy(busy: 0.8, ownPercent: 200, cores: 10) - 0.6) < 1e-9)
         #expect(ResourcePolicy.othersBusy(busy: 0.1, ownPercent: 400, cores: 10) == 0)
+        // the number on screen: the average of the last three looks, so one busy second does not make it jump
+        var samples: [Double] = []
+        for sample in [10.0, 20, 300, 30] { samples = ResourcePolicy.recent(samples, adding: sample, keep: 3) }
+        #expect(samples == [20, 300, 30])
+        #expect(abs(ResourcePolicy.average(samples) - 116.666) < 0.01)
+        #expect(ResourcePolicy.average([]) == 0)
     }
 
     @Test("leftovers of folders read again are tidied before they pass a quarter of the tree")
@@ -110,5 +116,23 @@ struct ResourcePolicyTests {
         // a small tree: not after every little change
         #expect(!ResourcePolicy.compactionDue(nodes: 60_000, live: 10_000))
         #expect(ResourcePolicy.compactionDue(nodes: 60_001, live: 10_000))
+    }
+
+    @Test("a background reader rests three times as long as it worked to stay at a quarter of a core")
+    func pause() {
+        #expect(ResourcePolicy.pause(afterWork: 0.004, share: 0.25) == 0)
+        #expect(abs(ResourcePolicy.pause(afterWork: 0.01, share: 0.25) - 0.03) < 1e-9)
+        #expect(abs(ResourcePolicy.pause(afterWork: 0.1, share: 0.5) - 0.1) < 1e-9)
+        #expect(ResourcePolicy.pause(afterWork: 5, share: 0.25) == 1)
+        #expect(ResourcePolicy.pause(afterWork: 1, share: 1) == 0)
+        #expect(ResourcePolicy.pause(afterWork: 1, share: 0) == 0)
+    }
+
+    @Test("a whole-disk scan never starts by itself unless there is no picture or the user allowed it (R27)")
+    func overflow() {
+        #expect(ChangePlan.overflow(hasPicture: true, automatic: false) == .keepAndTell)
+        #expect(ChangePlan.overflow(hasPicture: true, automatic: true) == .scanAll)
+        #expect(ChangePlan.overflow(hasPicture: false, automatic: false) == .scanAll)
+        #expect(ChangePlan.overflow(hasPicture: false, automatic: true) == .scanAll)
     }
 }

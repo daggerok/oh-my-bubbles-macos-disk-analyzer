@@ -1,15 +1,16 @@
 import BubbleCore
 import SwiftUI
 
-/// Everything that can be set, in four groups. Each choice is kept in the user defaults of the app and works at once
+/// Everything that can be set, in the tabs of a standard macOS Settings window (owner request R29): each tab is a
+/// form that scrolls, so the window is never taller than the screen. Each choice is kept in the user defaults of the app and works at once
 struct SettingsView: View {
     @Bindable var state: AppState
     @State private var threads = min(Preferences.threads, Preferences.performanceCores)
     @State private var cleared = false
 
     var body: some View {
-        Form {
-            Section(tr("General")) {
+        TabView {
+            pane(tr("General"), "gearshape") {
                 Picker(tr("Language"), selection: $state.language) {
                     ForEach(Strings.Language.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -25,12 +26,14 @@ struct SettingsView: View {
                 }
                 Toggle(tr("Open at the folder I was in"), isOn: $state.opensLastFolder)
             }
-            Section(tr("Scanning")) {
+            pane(tr("Scanning"), "magnifyingglass") {
                 Picker(tr("Scanner threads"), selection: $threads) {
                     Text(tr("Automatic (%lld)", Preferences.effectiveThreadsWhenAutomatic)).tag(0)
                     ForEach([1, 2, 4, 6, 8, 12, 16].filter { $0 <= Preferences.performanceCores }, id: \.self) { Text("\($0)").tag($0) }
                 }
                 .onChange(of: threads) { Preferences.threads = threads }
+                Toggle(tr("Refresh the picture automatically"), isOn: $state.refreshesAutomatically)
+                note(tr("Off: the app shows the last picture and reads the whole disk only when you press Cmd-Shift-R (or when there is no picture yet). On: it may also start a whole-disk scan by itself, at launch or when too much changed"))
                 Toggle(tr("Follow changes on the disk"), isOn: $state.keepsFresh)
                 note(tr("New, changed and removed files show by themselves, also those from the time the app was closed. Off: the picture changes only when you scan"))
                 Toggle(tr("Look for duplicates"), isOn: $state.looksForDuplicates)
@@ -38,7 +41,7 @@ struct SettingsView: View {
                 Toggle(tr("Limited mode"), isOn: $state.limitedMode)
                 note(tr("Never asks for Full Disk Access: scans what macOS allows and shows protected folders as locked bubbles. Works from the next scan"))
             }
-            Section(tr("Removal")) {
+            pane(tr("Removal"), "trash") {
                 Picker(tr("Removed items go"), selection: $state.permanent) {
                     Text(tr("To the Trash")).tag(false)
                     Text(tr("Away for good")).tag(true)
@@ -50,7 +53,7 @@ struct SettingsView: View {
                     ? tr("Removed for good: it cannot be put back. The app still asks twice")
                     : tr("In the Trash everything keeps its full path, so it can be put back. The app still asks twice"))
             }
-            Section(tr("Advanced")) {
+            pane(tr("Advanced"), "gearshape.2") {
                 Toggle(tr("Show what the app itself uses"), isOn: $state.showsUsage)
                 Picker(tr("Memory limit of the app"), selection: $state.memoryBudget) {
                     ForEach(ResourcePolicy.budgets, id: \.self) { Text(ByteFormat.string($0)).tag($0) }
@@ -71,9 +74,15 @@ struct SettingsView: View {
                 note(tr("What was removed, when and where it went. Undo reads it. It never leaves this Mac"))
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
+        // one size for every tab, lower than the smallest Mac screen; a longer tab scrolls inside
+        .frame(width: 540, height: 430)
+    }
+
+    /// One tab: a grouped form that scrolls when it is longer than the window
+    private func pane(_ title: String, _ icon: String, @ViewBuilder content: () -> some View) -> some View {
+        Form { content() }
+            .formStyle(.grouped)
+            .tabItem { Label(title, systemImage: icon) }
     }
 
     private func note(_ text: String) -> some View {

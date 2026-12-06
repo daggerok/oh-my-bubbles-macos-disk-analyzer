@@ -152,8 +152,17 @@ extension AppState {
     // MARK: keyboard
 
     func setFocus(_ id: UInt64?) {
+        let changed = id != focus
         focus = id
         canvas.focused = id
+        if id != nil { focusAnchor = nil }
+        // the canvas is one picture for VoiceOver: the name of the bubble under the keyboard is said aloud
+        if changed, let item = focusedItem, let window = NSApp.mainWindow {
+            let said = item.isReal ? "\(item.name), \(ByteFormat.string(item.size))" : item.name
+            NSAccessibility.post(
+                element: window, notification: .announcementRequested,
+                userInfo: [.announcement: said, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
     }
 
     var focusedItem: LevelItem? { focus.flatMap { id in level.items.first { $0.id == id } } }
@@ -161,24 +170,23 @@ extension AppState {
     /// What Cmd-Delete, Cmd-C and X act on: the keyboard focus, else the open card, else the pointer
     var currentItem: LevelItem? { focusedItem ?? pinned?.item ?? hover?.item }
 
+    /// The keys of the canvas (owner requests R30 and R33): Up and Down walk the items of the level in the order
+    /// of its sort and stop at the ends, Tab walks the same order and goes around, Return opens, Left and Delete
+    /// go back, Right goes forward, X selects, Esc drops the ring
     func key(_ key: BubbleCanvasView.Key) {
-        let current = focus.flatMap { id in level.items.firstIndex { $0.id == id } }
-        func move(_ direction: FocusMove.Direction) {
+        func step(_ by: Int, wraps: Bool) {
             guard history.current != .disk else { return }
-            if let next = FocusMove.next(from: current, in: level.circles, direction) { setFocus(level.items[next].id) }
-        }
-        func step(_ by: Int) {
-            guard history.current != .disk, !level.items.isEmpty else { return }
-            let count = level.items.count
-            setFocus(level.items[current.map { ($0 + by + count) % count } ?? (by > 0 ? 0 : count - 1)].id)
+            // from the ring; without one from the folder that was just left; else from the start
+            let from = (focus ?? focusAnchor).flatMap { id in level.items.firstIndex { $0.id == id } }
+            if let next = FocusMove.step(from: from, count: level.items.count, by: by, wraps: wraps) { setFocus(level.items[next].id) }
         }
         switch key {
-        case .left: move(.left)
-        case .right: move(.right)
-        case .up: move(.up)
-        case .down: move(.down)
-        case .next: step(1)
-        case .previous: step(-1)
+        case .left, .back: goBack(byKeyboard: true)
+        case .right: goForward()
+        case .up: step(-1, wraps: false)
+        case .down: step(1, wraps: false)
+        case .next: step(1, wraps: true)
+        case .previous: step(-1, wraps: true)
         case .open: openFocused()
         case .toggle: if let item = currentItem { toggleSelection(item) }
         case .escape:

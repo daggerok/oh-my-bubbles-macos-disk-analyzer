@@ -25,21 +25,30 @@ extension AppState {
         // a made-up folder of a check keeps no hash file in the owner's cache
         let keeps = isBootDisk
         duplicateProgress = DuplicateScanner.Progress()
+        let memory = hashMemory
+        let began = (usage: ProcessUsage.now(), at: Date())
         Task {
             let result = await Task.detached(priority: .background) { () -> [DuplicateGroup]? in
                 let candidates = DuplicateFinder.candidates(in: tree) { token.withLock { $0 } }
-                let cache = keeps ? store.loadHashes(volumeUUID: uuid) : HashCache()
-                let found = DuplicateScanner.run(root: root, candidates: candidates, cache: cache, cancelled: token) { progress in
+                // what earlier searches of this launch read (also the stopped ones), else the file of the last launch
+                var cache = memory.withLock { $0 }
+                if cache.entries.isEmpty, keeps { cache = store.loadHashes(volumeUUID: uuid) }
+                let found = DuplicateScanner.run(root: root, candidates: candidates, cache: cache, cancelled: token, learned: memory) { progress in
                     Task { @MainActor [weak self] in
                         guard let self, duplicateToken === token else { return }
                         duplicateProgress = progress
                     }
                 }
+                // stopped or done, what was read is kept: a search that is paused again and again still gets there
+                if keeps { store.saveHashes(memory.withLock { $0 }, volumeUUID: uuid) }
                 guard let found else { return nil }
-                if keeps { store.saveHashes(found.cache, volumeUUID: uuid) }
                 return found.groups
             }.value
             guard duplicateToken === token else { return }
+            // one line for whoever started the app from a terminal (and for `make memcheck`): what the search cost
+            let ended = ProcessUsage.now()
+            FileHandle.standardError.write(Data(
+                "duplicates finished: \(result?.count ?? 0) groups, \(String(format: "%.1f", Date().timeIntervalSince(began.at))) s, cpu \(String(format: "%.2f", ended.cpuSeconds - began.usage.cpuSeconds)) s, memory \(began.usage.footprint / 1_000_000) -> \(ended.footprint / 1_000_000) MB\n".utf8))
             duplicateToken = nil
             duplicateProgress = nil
             guard let result else { return }

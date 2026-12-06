@@ -87,7 +87,9 @@ public enum ResourcePolicy {
         if inputs.pressure == .warning { hold(.systemMemoryWarning, threads: base / 2, duplicates: false, sheds: true) }
         if inputs.heat == .critical { hold(.hot, threads: 1, duplicates: false) }
         if inputs.heat == .serious { hold(.hot, threads: base / 2, duplicates: false) }
-        if inputs.othersBusy >= 0.6 { hold(.busy, threads: base / 2, duplicates: false) }
+        // the duplicate search is one throttled reader at a quarter of a core: a busy Mac or a window in the
+        // background is no reason to stop it (and stopping it there made it start over again and again)
+        if inputs.othersBusy >= 0.6 { hold(.busy, threads: base / 2) }
         if inputs.lowPower { hold(.lowPower, threads: base / 2, duplicates: false) }
         if !inputs.visible { hold(.hidden, threads: base / 2) }
         return plan
@@ -102,6 +104,22 @@ public enum ResourcePolicy {
     public static func cpuPercent(cpuSeconds: Double, earlier: Double, wallSeconds: Double) -> Double {
         guard wallSeconds > 0, cpuSeconds >= earlier else { return 0 }
         return (cpuSeconds - earlier) / wallSeconds * 100
+    }
+
+    /// How long a background thread sleeps after `work` seconds of processor time to stay at `share` of one core.
+    /// Less than 5 ms of work is not worth a sleep yet (0: go on and ask again); never more than a second at once
+    public static func pause(afterWork work: Double, share: Double) -> Double {
+        guard share > 0, share < 1, work >= 0.005 else { return 0 }
+        return min(work * (1 / share - 1), 1)
+    }
+
+    /// The last `keep` samples with the new one at the end
+    public static func recent(_ samples: [Double], adding sample: Double, keep: Int) -> [Double] {
+        Array((samples + [sample]).suffix(max(keep, 1)))
+    }
+
+    public static func average(_ samples: [Double]) -> Double {
+        samples.isEmpty ? 0 : samples.reduce(0, +) / Double(samples.count)
     }
 
     /// Share of all cores busy with other programs: `busy` is the share of all cores in use, `own` the app's percent

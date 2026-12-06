@@ -4,8 +4,13 @@ import Foundation
 /// window, breaks into drops where its children will be, and the drops grow into the children. Going back plays
 /// the same moves from the end. Pure numbers: `u` runs 0...1 from "the parent level" to "the opened folder"
 public enum SplashTimeline {
-    /// Seconds of the whole transition
+    /// Seconds of the whole transition when going back
     public static let duration = 0.7
+
+    /// Going inside is a little quicker than going back (owner request R32): on the way in the new bubbles are the
+    /// last thing to come, so the same seconds feel longer than on the way back, where the parent level is there
+    /// almost at once. Same moves, same easing, less time
+    public static func duration(entering: Bool) -> Double { entering ? 0.52 : duration }
     /// How much later the smallest child starts than the biggest
     public static let stagger: Float = 0.12
     /// A drop is this part of the bubble it becomes

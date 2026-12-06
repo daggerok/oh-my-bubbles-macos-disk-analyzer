@@ -47,6 +47,18 @@ public enum FileHasher {
         func seek(to offset: Int64) -> Bool { lseek(descriptor, off_t(offset), SEEK_SET) >= 0 }
     }
 
+    /// Lower-case hex of a digest, without Foundation
+    static func hex(_ digest: SHA256.Digest) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(64)
+        for byte in digest {
+            bytes.append(digits[Int(byte >> 4)])
+            bytes.append(digits[Int(byte & 15)])
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
     /// The same number for hard links of one file and for APFS clones of one data stream; nil when the file is
     /// gone, is not a regular file, or no longer has `size` bytes (it changed since the scan)
     public static func storage(path: String, size: Int64) -> UInt64? {
@@ -87,12 +99,13 @@ public enum FileHasher {
             guard reader.seek(to: max(size - Int64(part), Int64(part))), let tail = reader.piece(part) else { return nil }
             hash.update(bufferPointer: tail)
         }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+        return hex(hash.finalize())
     }
 
     /// SHA-256 of the whole file, read in pieces of 1 MB into one buffer; nil when it cannot be read or the search
     /// was stopped. Memory: one buffer, whatever the size of the file
-    public static func full(path: String, cancelled: () -> Bool = { false }) -> String? {
+    /// `pace`: the thread rests between the pieces to keep its share of a core (nil: no rest)
+    public static func full(path: String, pace: WorkPace? = nil, cancelled: () -> Bool = { false }) -> String? {
         guard let reader = Reader(path: path, capacity: chunk) else { return nil }
         var hash = SHA256()
         while true {
@@ -100,8 +113,9 @@ public enum FileHasher {
             guard let next = reader.piece(chunk) else { return nil }
             if next.isEmpty { break }
             hash.update(bufferPointer: next)
+            pace?.rest()
         }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+        return hex(hash.finalize())
     }
 
     public static func sameBytes(_ first: String, _ second: String) -> Bool {
@@ -114,8 +128,28 @@ public enum FileHasher {
     }
 }
 
+/// Keeps a thread near a share of one core: it measures the processor time the thread used since the last rest
+/// and sleeps for the rest of the share (0.25: three times as long as it worked). Short work is collected first,
+/// so a run of small files is not a run of tiny sleeps
+public final class WorkPace {
+    let share: Double
+    private var mark = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+
+    public init(share: Double) { self.share = share }
+
+    public func rest() {
+        let now = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let worked = Double(now - mark) / 1e9
+        let pause = ResourcePolicy.pause(afterWork: worked, share: share)
+        guard pause > 0 else { return }
+        Thread.sleep(forTimeInterval: pause)
+        mark = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    }
+}
+
 /// The search itself: candidates of the same size -> the same first and last 64 KB -> the same SHA-256.
-/// Reads only; can be stopped at any file; hashes go into the cache so the next pass is short
+/// Reads only; can be stopped at any file; hashes go into the cache so the next pass is short. `learned` gets the
+/// cache also when the search was stopped half way
 public enum DuplicateScanner {
     public struct Progress: Sendable, Equatable {
         public var done = 0
@@ -124,44 +158,58 @@ public enum DuplicateScanner {
     }
 
     public static func run(
-        root: String, candidates: [[DuplicateFile]], cache: HashCache, cancelled: Locked<Bool>, workers: Int = 2,
+        root: String, candidates: [[DuplicateFile]], cache: HashCache, cancelled: Locked<Bool>, cpuShare: Double = 0.25, learned: Locked<HashCache>? = nil,
         progress: @escaping @Sendable (Progress) -> Void
     ) -> (groups: [DuplicateGroup], cache: HashCache)? {
         let stopped: @Sendable () -> Bool = { cancelled.withLock { $0 } }
         let box = Locked(cache)
         let counter = Locked(Progress())
-        func each(_ files: [DuplicateFile], _ body: @escaping @Sendable (DuplicateFile, String) -> Void) {
+        // One reader on a thread of its own, with the lowest priority for the processor and for the disk; after
+        // every file it rests long enough to stay near `cpuShare` of one core (owner request R31)
+        func each(_ files: [DuplicateFile], _ body: @escaping @Sendable (DuplicateFile, String, WorkPace) -> Void) {
             counter.withLock {
                 $0 = Progress()
                 $0.total = files.count
             }
-            // a few readers, not one per core: the search is a background job and the disk is one
-            let next = Locked(0)
-            DispatchQueue.concurrentPerform(iterations: min(workers, files.count)) { _ in
-                while true {
-                    let index = next.withLock { value -> Int in
-                        value += 1
-                        return value - 1
+            guard !files.isEmpty else { return }
+            let done = DispatchSemaphore(value: 0)
+            let reader = Thread {
+                // IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_THROTTLE: the disk serves everybody else first
+                _ = setiopolicy_np(0, 1, 3)
+                let pace = WorkPace(share: cpuShare)
+                for (index, file) in files.enumerated() {
+                    if stopped() { break }
+                    // nothing a file leaves behind outlives the file
+                    autoreleasepool { body(file, PathDisplay.join(root, file.path), pace) }
+                    pace.rest()
+                    if (index + 1) % 16 == 0 || index + 1 == files.count {
+                        progress(counter.withLock { state -> Progress in
+                            state.done = index + 1
+                            return state
+                        })
                     }
-                    guard index < files.count else { return }
-                    if !stopped() { body(files[index], PathDisplay.join(root, files[index].path)) }
-                    let now = counter.withLock { state -> Progress in
-                        state.done += 1
-                        return state
-                    }
-                    if now.done % 16 == 0 || now.done == now.total { progress(now) }
                 }
+                done.signal()
             }
+            reader.name = "duplicates"
+            reader.qualityOfService = .background
+            reader.stackSize = 1 << 20
+            reader.start()
+            done.wait()
         }
 
         // 1. storage and the cheap hash of every candidate the cache does not know
         let all = candidates.flatMap { $0 }
-        each(all.filter { cache.entry(for: $0) == nil }) { file, path in
+        each(all.filter { cache.entry(for: $0) == nil }) { file, path, _ in
             guard let storage = FileHasher.storage(path: path, size: file.logical), let partial = FileHasher.partial(path: path, size: file.logical)
             else { return }
             box.withLock { $0.set(HashCache.Entry(partial: partial, full: nil, storage: storage), for: file) }
         }
-        if stopped() { return nil }
+        if stopped() {
+            // a search that was stopped keeps what it has read: the next one goes on from there
+            learned?.withLock { $0 = box.withLock { $0 } }
+            return nil
+        }
         var known = box.withLock { $0 }
         let narrowed = candidates.flatMap { DuplicateFinder.refine($0) { known.entry(for: $0)?.partial } }
 
@@ -175,15 +223,19 @@ public enum DuplicateScanner {
                 readers.append(file)
             }
         }
-        each(readers) { file, path in
-            guard let full = FileHasher.full(path: path, cancelled: stopped) else { return }
+        each(readers) { file, path, pace in
+            guard let full = FileHasher.full(path: path, pace: pace, cancelled: stopped) else { return }
             box.withLock { cache in
                 guard var entry = cache.entry(for: file) else { return }
                 entry.full = full
                 cache.set(entry, for: file)
             }
         }
-        if stopped() { return nil }
+        if stopped() {
+            // a search that was stopped keeps what it has read: the next one goes on from there
+            learned?.withLock { $0 = box.withLock { $0 } }
+            return nil
+        }
         known = box.withLock { $0 }
         var groups: [DuplicateGroup] = []
         for group in narrowed {
@@ -199,6 +251,7 @@ public enum DuplicateScanner {
             }
         }
         known.keep(only: all)
+        learned?.withLock { $0 = known }
         return (DuplicateFinder.sorted(groups), known)
     }
 }

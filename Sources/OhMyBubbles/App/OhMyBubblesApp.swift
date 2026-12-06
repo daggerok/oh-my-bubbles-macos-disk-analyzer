@@ -19,18 +19,23 @@ struct OhMyBubblesApp: App {
         .defaultPosition(.center)
         .commands {
             CommandGroup(after: .toolbar) {
-                Button(tr("Back")) { state.goBack() }
+                Button(tr("Back (also Left Arrow or Delete)")) { state.goBack(byKeyboard: true) }
                     .keyboardShortcut("[", modifiers: .command)
                     .disabled(!state.canGoBack)
-                Button(tr("Forward")) { state.goForward() }
+                Button(tr("Forward (also Right Arrow)")) { state.goForward() }
                     .keyboardShortcut("]", modifiers: .command)
                     .disabled(!state.canGoForward)
                 Button(tr("Enclosing Folder")) { state.goUp() }
                     .keyboardShortcut(.upArrow, modifiers: .command)
                     .disabled(state.location == .disk)
-                Button(tr("Open")) { state.openFocused() }
+                Button(tr("Open (also Return)")) { state.openFocused() }
                     .keyboardShortcut(.downArrow, modifiers: .command)
                     .disabled(state.location != .disk && state.focus == nil)
+                // the arrows themselves belong to the canvas, so that text fields keep theirs: the menu only names them
+                Button(tr("Next Item (Down Arrow)")) { state.key(.down) }
+                    .disabled(state.location == .disk)
+                Button(tr("Previous Item (Up Arrow)")) { state.key(.up) }
+                    .disabled(state.location == .disk)
                 Divider()
                 Picker(tr("Sort"), selection: Bindable(state).sort) {
                     ForEach(SortMode.allCases, id: \.self) { Text($0.title).tag($0) }

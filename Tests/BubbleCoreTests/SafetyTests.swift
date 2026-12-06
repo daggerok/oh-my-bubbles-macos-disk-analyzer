@@ -264,14 +264,32 @@ private let MB: Int64 = 1 << 20
 
 @Suite("Folders that could not be read")
 struct UnreadableFoldersTests {
-    @Test("what only macOS can read is normal, the user's own is a problem", arguments: [
-        ("/private/var/db/terminus", UnreadableFolders.Kind.system), ("/private/var/db/DumpPanic", .system), ("/Library/Application Support/com.apple.TCC", .system),
-        ("/System/Volumes/Preboot/x", .system), ("/private/etc/cups/certs", .system), ("/.Spotlight-V100", .system),
-        ("/Users/me/Documents/locked", .yours), ("/Users/me/Library/Mail", .yours), ("/Users/other/Desktop", .yours),
-        ("/Volumes/Backup/private", .yours), ("/Applications/Tool.app/Contents/x", .yours), ("/opt/homebrew/var/db", .yours), ("/usr/local/secret", .yours),
+    /// Made-up accounts: 501 runs the app, 502 is another person of the Mac, 0 is root, 89 a service account
+    @Test("only a folder the user owns is a problem; another account, an admin tool and macOS are normal", arguments: [
+        ("/Users/me/Documents/locked", UInt32?(501), UnreadableFolders.Kind.yours),
+        ("/Users/me/Library/Mail", 501, .yours),
+        ("/private/var/folders/ab/xyz/T/mine", 501, .yours),
+        ("/Users/me/unknown", nil, .yours),
+        ("/Users/guest2/Desktop", 502, .otherUser),
+        ("/Users/guest2/.Trash", 502, .otherUser),
+        ("/Users/guest2/Library", nil, .otherUser),
+        ("/private/var/folders/cd/abc/C", 502, .otherUser),
+        ("/Library/Application Support/SomeVPN/keys", 0, .adminTool),
+        ("/Library/Application Support/SecurityAgentX/db", 0, .adminTool),
+        ("/Library/Caches/com.vendor.updater", 0, .adminTool),
+        ("/opt/sometool/private", 0, .adminTool),
+        ("/Library/Application Support/com.apple.TCC", 0, .system),
+        ("/Library/Caches/com.apple.iconservices.store", 0, .system),
+        ("/Library/Application Support/Apple/Remote Desktop/Client", 0, .system),
+        ("/private/var/db/terminus", 0, .system),
+        ("/private/var/spool/postfix/private", 89, .system),
+        ("/System/Library/AssetsV2/x", 0, .system),
+        ("/System/Volumes/Data/.Spotlight-V100", 0, .system),
+        ("/private/var/root", 0, .system),
+        ("/Users/Shared/closed", 0, .system),
     ])
-    func kinds(path: String, kind: UnreadableFolders.Kind) {
-        #expect(UnreadableFolders.kind(of: path, home: "/Users/me") == kind, "\(path)")
+    func kinds(path: String, owner: UInt32?, kind: UnreadableFolders.Kind) {
+        #expect(UnreadableFolders.kind(of: path, owner: owner, me: 501, home: "/Users/me") == kind, "\(path)")
     }
 
     @Test("every entry is listed, grouped by parent, the biggest group first, filtered by a part of the path")
@@ -282,9 +300,11 @@ struct UnreadableFoldersTests {
         #expect(groups[0].paths == ["/private/var/db/a", "/private/var/db/b", "/private/var/db/c"])
         #expect(groups.reduce(0) { $0 + $1.paths.count } == paths.count)
         #expect(UnreadableFolders.groups(paths, filter: "ROOT").map(\.paths) == [["/private/var/root"]])
-        let split = UnreadableFolders.split(paths + ["/Users/me/x"], home: "/Users/me")
-        #expect(split.yours == ["/Users/me/x"])
-        #expect(split.system.count == 5)
+        let entries = [
+            UnreadableFolders.Entry(path: "/Users/me/x", kind: .yours), UnreadableFolders.Entry(path: "/private/var/db/a", kind: .system),
+            UnreadableFolders.Entry(path: "/Users/guest2/Desktop", kind: .otherUser),
+        ]
+        #expect(UnreadableFolders.paths(entries, of: .yours) == ["/Users/me/x"])
+        #expect(UnreadableFolders.paths(entries, of: .adminTool).isEmpty)
     }
 }
-

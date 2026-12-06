@@ -46,14 +46,22 @@ extension AppState {
         guard started, !quitting else { return }
         let now = ProcessUsage.now()
         let time = ProcessInfo.processInfo.systemUptime
+        var instant = 0.0
         if let mark = usageMark {
-            cpuPercent = ResourcePolicy.cpuPercent(cpuSeconds: now.cpuSeconds, earlier: mark.cpu, wallSeconds: time - mark.at)
+            instant = ResourcePolicy.cpuPercent(cpuSeconds: now.cpuSeconds, earlier: mark.cpu, wallSeconds: time - mark.at)
         }
         usageMark = (now.cpuSeconds, time)
-        usage = now
+        // the number on screen is the average of the last three seconds and changes every other second: it reads
+        // as a level, not as a flicker
+        cpuSamples = ResourcePolicy.recent(cpuSamples, adding: instant, keep: 3)
+        usageTicks += 1
+        if usageTicks % 2 == 1 || usage.footprint == 0 {
+            cpuPercent = ResourcePolicy.average(cpuSamples)
+            usage = now
+        }
 
         // other programs: three busy seconds in a row and the scan backs off, three calm ones and it comes back
-        let others = ResourcePolicy.othersBusy(busy: systemLoad.sample(), ownPercent: cpuPercent, cores: SystemLoad.cores)
+        let others = ResourcePolicy.othersBusy(busy: systemLoad.sample(), ownPercent: instant, cores: SystemLoad.cores)
         if (others >= 0.6) != othersAreBusy { busySeconds += 1 } else { busySeconds = 0 }
         if busySeconds >= 3, others >= 0.6 || others < 0.4 {
             othersAreBusy.toggle()
@@ -118,6 +126,19 @@ extension AppState {
         case .busy: return tr("Slowed down: other apps are busy")
         case .lowPower: return tr("Slowed down: Low Power Mode is on")
         case .hidden: return tr("Slowed down: the app is in the background")
+        }
+    }
+
+    /// The reason short enough for the status line; the full sentence is its tooltip and stands in the readout
+    func shortText(for reason: ResourcePolicy.Reason) -> String {
+        switch reason {
+        case .memoryOver, .systemMemoryCritical: tr("Stopped - memory")
+        case .memoryNear: tr("Slowed down - memory limit")
+        case .systemMemoryWarning: tr("Slowed down - Mac low on memory")
+        case .hot: tr("Slowed down - Mac is hot")
+        case .busy: tr("Slowed down - Mac is busy")
+        case .lowPower: tr("Slowed down - Low Power Mode")
+        case .hidden: tr("Slowed down - in background")
         }
     }
 

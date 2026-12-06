@@ -186,6 +186,41 @@ private func overlaps(_ circles: [Circle]) -> Int {
         #expect(medium.width < 64)
     }
 
+    @Test("back, Delete and a click outside are each undone by forward (owner request R30)")
+    func leavingAFolderCanBeUndone() {
+        // opened one by one: up is a plain step back
+        var history = History("disk")
+        history.visit("top")
+        history.visit("Users")
+        history.back()
+        #expect(history.current == "top")
+        history.forward()
+        #expect(history.current == "Users")
+        history.up(to: "top")
+        #expect(history.current == "top" && history.places == ["disk", "top", "Users"])
+        history.forward()
+        #expect(history.current == "Users")
+
+        // reached by a jump: the parent is not the place before, forward still returns into the folder
+        var jumped = History("disk")
+        jumped.visit("a/b/c")
+        jumped.up(to: "a/b")
+        #expect(jumped.current == "a/b")
+        jumped.up(to: "a")
+        #expect(jumped.current == "a" && jumped.places == ["disk", "a", "a/b", "a/b/c"])
+        jumped.forward()
+        #expect(jumped.current == "a/b")
+        jumped.forward()
+        #expect(jumped.current == "a/b/c" && !jumped.canGoForward)
+
+        // up, then another folder: the way forward is gone, as in a browser
+        jumped.up(to: "a/b")
+        jumped.visit("a/b/other")
+        #expect(jumped.places == ["disk", "a", "a/b", "a/b/other"] && !jumped.canGoForward)
+        jumped.up(to: "a/b/other")
+        #expect(jumped.current == "a/b/other")
+    }
+
     @Test func historyWorksLikeABrowser() {
         var history = History("disk")
         #expect(!history.canGoBack)

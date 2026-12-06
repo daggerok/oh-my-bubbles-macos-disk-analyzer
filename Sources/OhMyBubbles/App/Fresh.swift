@@ -77,7 +77,7 @@ extension AppState {
                 finishCatchUp(fullScan: false)
             }
         } else if batch.needsFullScan, !scanning {
-            rescanAll()
+            scanOrKeep(why: "the file system dropped events")
         }
     }
 
@@ -86,8 +86,9 @@ extension AppState {
         catchingUp = false
         FileHandle.standardError.write(Data("catch up: \(pendingChanges.count) changed folders, full scan \(fullScan)\n".utf8))
         if fullScan {
+            let count = pendingChanges.count
             pendingChanges = []
-            decideAccess()
+            scanOrKeep(why: "catch up after the launch: \(count) changed folders (limit \(ChangePlan.fullScanAbove)), dropped events, or no end of the history in 20 s")
         } else if pendingChanges.isEmpty {
             justFinished = true
             Task {
@@ -95,7 +96,9 @@ extension AppState {
                 if !scanning { justFinished = false }
             }
         } else {
-            applyChanges(quiet: false)
+            // the folders that changed while the app was closed are read like any later change: no "refreshing..."
+            catchUpWaits = true
+            applyChanges(quiet: true)
         }
     }
 
@@ -104,7 +107,8 @@ extension AppState {
         // after a stop for memory nothing starts by itself: the next scan is the user's
         guard !pendingChanges.isEmpty, !scanning, !grafting, nothingQueued, !catchingUp, cached != nil, card == .none, removal == nil, stoppedFor == nil else { return }
         // nobody looks at a hidden or covered window: the changes wait
-        if quiet, options.demo != "live", !NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) { return }
+        if quiet, !catchUpWaits, options.demo != "live", !NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) { return }
+        catchUpWaits = false
         FileHandle.standardError.write(Data("changes: \(pendingChanges.count) folders, quiet \(quiet)\n".utf8))
         applyingChanges = pendingChanges
         applyingEvent = seenEvent
@@ -119,7 +123,9 @@ extension AppState {
         FileHandle.standardError.write(Data("plan: \(steps.count) folders, \(steps.filter(\.shallow).count) of them list only\n".utf8))
         if steps.count > ChangePlan.fullScanAbovePlanned {
             applyingChanges = []
-            rescanAll()
+            applyingEvent = 0
+            liveRun = false
+            scanOrKeep(why: "\(steps.count) folders to read again (limit \(ChangePlan.fullScanAbovePlanned))")
         } else {
             rescan(steps)
         }

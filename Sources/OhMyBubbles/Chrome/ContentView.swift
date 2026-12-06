@@ -275,12 +275,13 @@ struct BottomBar: View {
                 Button { showsUnreadable = true } label: { Image(systemName: "lock.shield") }
                     .buttonStyle(.plain)
                     .foregroundStyle(.tertiary)
-                    .help(tr("Folders only macOS can read. This is normal"))
-                    .accessibilityLabel(tr("Folders only macOS can read. This is normal"))
+                    .help(tr("Folders only macOS or their owners can read. This is normal"))
+                    .accessibilityLabel(tr("Folders only macOS or their owners can read. This is normal"))
             }
             if let reason = state.holdReason, state.stoppedFor == nil {
                 // why the scan or the search goes slower than it could
-                Text(state.text(for: reason, stopped: false)).foregroundStyle(.orange).lineLimit(1).layoutPriority(2)
+                Text(state.shortText(for: reason)).foregroundStyle(.orange).lineLimit(1).fixedSize().layoutPriority(3)
+                    .help(state.text(for: reason, stopped: false))
             }
             Spacer(minLength: 4)
             if state.location != .disk {
@@ -312,6 +313,7 @@ struct BottomBar: View {
         }
         if let looking = state.duplicateProgress, looking.total > 0 { return tr("Looking for duplicates: %lld of %lld files", looking.done, looking.total) }
         if state.justFinished { return tr("Up to date") }
+        if state.pictureIsOld, let scanned = state.scannedAt { return tr("Scanned %@ · not refreshed since - Cmd-Shift-R scans again", ago(scanned)) }
         if state.isLive, state.cached != nil { return tr("Up to date · changes on the disk show by themselves") }
         if let scanned = state.scannedAt { return tr("Scanned %@", ago(scanned)) }
         return ""
