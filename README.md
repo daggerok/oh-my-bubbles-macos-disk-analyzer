@@ -13,7 +13,7 @@ git clone https://github.com/daggerok/oh-my-bubbles-macos-disk-analyzer
 make -C oh-my-bubbles-macos-disk-analyzer run
 ```
 
-Next time just type `ohmybubbles` in a terminal, or open "Oh my Bubbles" from Spotlight or `~/Applications`
+Next time just type `oh-my-bubbles` in a terminal, or open "Oh my Bubbles" from Spotlight or `~/Applications`
 
 Update: `git pull` and `make run` again. Remove the app: `make uninstall`
 
@@ -63,7 +63,7 @@ protected folders then show as locked bubbles
   to catch up, the line says "Scanned 13 h ago · not refreshed since - Cmd-Shift-R scans again" and waits for you.
   Settings -> Scanning -> "Refresh the picture automatically" lets it scan by itself again
 - Settings -> "Follow changes on the disk" turns the following off
-- One folder or another disk: `ohmybubbles ~/Downloads`, or File -> Scan Folder... (Cmd-O), or drop a folder on the
+- One folder or another disk: `oh-my-bubbles ~/Downloads`, or File -> Scan Folder... (Cmd-O), or drop a folder on the
   window. It opens in a window of its own
 - Find by name: the magnifier or Cmd-F, type a part of the name, click a result to see it among its neighbours.
   Files under 1 MB are not found by name
@@ -179,7 +179,7 @@ The app is a guest on your Mac: it never takes everything and it watches itself
 - "Delete permanently" in the first dialog removes for good and frees the space at once; no undo
 - Never removed: macOS itself, the standard folders (Applications, Library, your home, Desktop, Documents and the
   like), anything protected by macOS, files in iCloud that are not on this Mac, the app itself. The card says why
-- Try it safely first: `ohmybubbles --dry-run` shows both dialogs and writes what it would do to the log, nothing
+- Try it safely first: `oh-my-bubbles --dry-run` shows both dialogs and writes what it would do to the log, nothing
   is touched. The log of every removal is `removals.jsonl` in
   `~/Library/Application Support/io.github.daggerok.ohmybubbles`
 
@@ -206,7 +206,7 @@ Release 1.3.3: everything above
 make build    # debug build
 make test     # swift test
 make app      # dist/Oh my Bubbles.app, signed with your Apple Development identity when there is one
-make run      # app + install to ~/Applications + launcher ~/.local/bin/ohmybubbles + open
+make run      # app + install to ~/Applications + launcher ~/.local/bin/oh-my-bubbles + open
 make smoke    # the app scans a made-up folder, draws a frame, removes and puts back one item there
 make memcheck # the app on a made-up big folder: fails over 300 MB of memory or a quit longer than 0.5 s
 make icon     # draws the app icon again from scripts/make-icon.swift

@@ -238,7 +238,7 @@ struct LaunchOptions {
                     // a setting given the AppKit way ("-theme dark"): its value is not a folder
                     if index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") { index += 1 }
                 } else if options.root == nil {
-                    // `ohmybubbles ~/Downloads`: that folder instead of the disk
+                    // `oh-my-bubbles ~/Downloads`: that folder instead of the disk
                     options.root = argument
                 }
             }

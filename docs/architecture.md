@@ -74,7 +74,7 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 
 ## Names
 
-- The app is "Oh my Bubbles": bundle `Oh my Bubbles.app`, command `ohmybubbles`, executable and SwiftPM target
+- The app is "Oh my Bubbles": bundle `Oh my Bubbles.app`, command `oh-my-bubbles` (`ohmybubbles` until 1.3.3), executable and SwiftPM target
   `OhMyBubbles`, bundle id `io.github.daggerok.ohmybubbles` (`AppIdentity.bundleID`)
 - For its first day the app had a singular name and bundle id. The first launch under the new id moves the cache,
   the removal log and the settings over (`IdentityMigration` plans it, `IdentityMigrator` does it; these two and

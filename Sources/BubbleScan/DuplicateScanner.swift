@@ -264,7 +264,7 @@ public enum CloneMerger {
 
     public static func replace(copy: String, withCloneOf keeper: String) throws {
         guard FileHasher.sameBytes(copy, keeper) else { throw Failure.differs }
-        let temporary = copy + ".ohmybubbles-clone-" + UUID().uuidString
+        let temporary = copy + ".oh-my-bubbles-clone-" + UUID().uuidString
         guard clonefile(keeper, temporary, 0) == 0 else { throw Failure.cannotClone(errno) }
         // the copy keeps its own dates, permissions and extended attributes
         _ = copyfile(copy, temporary, nil, copyfile_flags_t(COPYFILE_METADATA))
