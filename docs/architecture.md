@@ -200,3 +200,18 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - Settings is a `TabView` of grouped forms with one fixed size; going inside a folder takes
   `SplashTimeline.duration(entering: true)`, a little less than going back
 
+## A path after the command and the Removed items tab (1.4, R26 and R28)
+
+- `LaunchTarget.resolve` (BubbleCore) turns the typed path into a folder, a file or "not there"; `LaunchOptions`
+  follows links and sets `root` with `startsAtRoot`, `rootFile` or `badArgument`. The first bubble of a folder or a
+  file is drawn by the same code as the disk bubble, the ring is the share of the disk
+- The launcher makes the path absolute (the app starts in `/`) and hands it over as one word, `--open=<path>`.
+  AppKit reads the arguments in pairs and takes a word left without a pair for a document to open: then no window
+  comes up. Any new option with a value must keep that in mind; `--report-start` prints the first picture as JSON
+  and quits (smoke uses it)
+- `RemovalLog.removedItems` reads `removals.jsonl` into the list with a place for each item (in the Trash, put back,
+  deleted, gone); a line of kind `purged` marks what the tab deleted from the Trash. `Remover.putBack`, `purge`,
+  `emptyTrash`, `trashSize` and `trashRoots`; `isInTrash` is the one gate of both deletions: nothing outside a Trash
+  folder can be deleted by them, also not through a changed log line
+- `TwoQuestions` is the shared pair of alerts for Settings; `--demo removed` with `--root` and `--trash-root` draws
+  the tab on a made-up folder

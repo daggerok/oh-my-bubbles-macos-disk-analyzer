@@ -182,6 +182,11 @@ final class AppState {
     @ObservationIgnored private(set) var rootFile: (name: String, size: Int64)?
     @ObservationIgnored private(set) var firmlinks: [String] = []
     @ObservationIgnored var remover: Remover
+    /// Settings -> Removed items: the list, the size of the Trash (nil until measured) and what the last action did
+    var removedItems: [RemovedItem] = []
+    var trashBytes: Int64?
+    var removedNote: String?
+    @ObservationIgnored var removedRun = 0
     @ObservationIgnored private(set) var rescanQueue: [[String]] = []
     /// Folders whose own list changed while what lies deeper did not: only the list is read again
     @ObservationIgnored private var shallowQueue: [[String]] = []

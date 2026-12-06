@@ -243,7 +243,7 @@ struct LaunchOptions {
             case "--trash-root": options.trashRoot = value().map(absolute)
             case "--demo":
                 options.demo = value()
-                options.dryRun = options.demo != "remove" && options.demo != "select-remove"
+                options.dryRun = options.demo != "remove" && options.demo != "select-remove" && options.demo != "removed"
             default:
                 let argument = arguments[index]
                 // how the launcher and Scan Folder hand a path over, in one word. AppKit reads the arguments in pairs

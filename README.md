@@ -64,7 +64,12 @@ protected folders then show as locked bubbles
   Settings -> Scanning -> "Refresh the picture automatically" lets it scan by itself again
 - Settings -> "Follow changes on the disk" turns the following off
 - One folder or another disk: `oh-my-bubbles ~/Downloads`, or File -> Scan Folder... (Cmd-O), or drop a folder on the
-  window. It opens in a window of its own
+  window. It opens in a window of its own and starts with that folder as the first bubble, the way the disk does;
+  the ring shows its share of the disk. Any way of typing the path works: `oh-my-bubbles .`, `oh-my-bubbles ../other`,
+  a link to a folder
+- One file: `oh-my-bubbles ~/Downloads/film.mov` shows one bubble of that file with its size; there is nothing to open
+- A path that is not there: the app shows the whole disk and says "'...' is not a folder or a file, showing the
+  whole disk"
 - Find by name: the magnifier or Cmd-F, type a part of the name, click a result to see it among its neighbours.
   Files under 1 MB are not found by name
 - The folder as a list: the list button or Cmd-Option-L. Click a column to sort, click a row to mark its bubble,
@@ -107,7 +112,8 @@ scan or a removal. On a big disk the first search takes a while; later ones are 
 
 ## Settings
 
-Cmd-, opens them: a window with tabs (General, Scanning, Removal, Advanced), each tab scrolls when it is long.
+Cmd-, opens them: a window with tabs (General, Scanning, Removal, Removed items, Advanced), each tab scrolls when
+it is long.
 Every choice works at once and is remembered
 
 - General: language (English or Russian, the whole app follows without a restart), appearance (Auto follows the Mac,
@@ -116,6 +122,11 @@ Every choice works at once and is remembered
 - Scanning: scanner threads, refresh the picture automatically (off), follow changes on the disk, look for
   duplicates, limited mode (never asks for Full Disk Access)
 - Removal: to the Trash or away for good, preselect safe items in Suggestions
+- Removed items: everything you removed with the app, newest first: its name, where it was, its size, when, and
+  where it is now (in the Trash, put back, deleted for good, gone from the Trash). "Put back" returns one item to
+  its place, "Show in Finder" shows it. At the bottom: how much the Trash holds and two buttons, "Delete these from
+  the Trash for good..." (only the items of this list) and "Empty the whole Trash..." (everything, also what other
+  apps put there). Both ask twice, Cancel is the default answer
 - Advanced: show what the app itself uses, the memory limit of the app, clear the cache of the last scan, show the
   removal log in Finder
 
@@ -175,7 +186,8 @@ The app is a guest on your Mac: it never takes everything and it watches itself
 - By default the item moves to the Trash and keeps its full path there: `/Users/you/Downloads/old` lands in
   `~/.Trash/Users/you/Downloads/old`, so you always see where it was. Nothing else is written into the Trash. If that
   place in the Trash is taken, the app refuses and says so: empty the Trash or move the old one first
-- Undo (the button in the message, or Cmd-Z) puts the last removal back. The Trash frees no space until you empty it
+- Undo (the button in the message, or Cmd-Z) puts the last removal back. The Trash frees no space until you empty it:
+  Settings -> Removed items does that, for the items of the app or for the whole Trash
 - "Delete permanently" in the first dialog removes for good and frees the space at once; no undo
 - Never removed: macOS itself, the standard folders (Applications, Library, your home, Desktop, Documents and the
   like), anything protected by macOS, files in iCloud that are not on this Mac, the app itself. The card says why
@@ -193,7 +205,7 @@ The app is a guest on your Mac: it never takes everything and it watches itself
 
 ## Status
 
-Release 1.3.3: everything above
+Release 1.4.0: everything above
 
 | Release | What you get |
 |---|---|
