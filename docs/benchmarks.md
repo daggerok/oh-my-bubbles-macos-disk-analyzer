@@ -186,3 +186,23 @@ not finish in the 6 minutes of this run); the hashes are kept, so it goes on aft
 `make memcheck` now also fails when the search takes more than 0.4 of one core on average or the memory grows by
 more than 30 MB while it searches
 
+
+### Memory while idle (owner's finding in 1.3.2: "1 GB · 1%" after hours open)
+
+Measured on the home folder (7.7 million records, 427 GB), the built app started directly, memory as `footprint`
+reports it every 2 s
+
+| Run | Memory |
+|---|---|
+| Scan (72 s) and duplicate search (231 s) done, then idle 17 minutes, following the disk off | 380 MB, the same in every sample |
+| Idle 45 minutes with following on (11 885 small re-reads of changed folders), tidy at a quarter of leftovers | 460 to 719 MB, up and down, no climb over the 45 minutes |
+| The same with the tidy at a tenth of leftovers (this release), 5.5 minutes only: the run was cut short | 483 to 544 MB |
+
+- What holds the memory: the tree itself (about 50 bytes a record, so 380 MB here and more for a whole disk), plus
+  the old records of every folder that was read again. They stay in the tree until it is tidied (`FileTree.graft`,
+  `ResourcePolicy.compactionDue`), and the tidy needs the old and the new tree at once for a moment. That is the
+  saw shape; duplicate groups, the hash memory, the history of levels and the label layers did not grow in the runs
+- Changed in 1.3.3: the tidy starts at a tenth of leftovers instead of a quarter
+- Not reached: "well under 500 MB" with following on. The tree of 7.7 million records alone is 380 MB, a whole
+  disk is bigger. Getting lower needs a tree that reuses the freed records in place, which is not built
+- Not measured: a whole-disk run of an hour with following on, and the last row for longer than 5.5 minutes

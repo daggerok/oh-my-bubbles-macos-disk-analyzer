@@ -111,8 +111,8 @@ struct ResourcePolicyTests {
     @Test("leftovers of folders read again are tidied before they pass a quarter of the tree")
     func compaction() {
         #expect(!ResourcePolicy.compactionDue(nodes: 1_000_000, live: 1_000_000))
-        #expect(!ResourcePolicy.compactionDue(nodes: 1_250_000, live: 1_000_000))
-        #expect(ResourcePolicy.compactionDue(nodes: 1_250_001, live: 1_000_000))
+        #expect(!ResourcePolicy.compactionDue(nodes: 1_100_000, live: 1_000_000))
+        #expect(ResourcePolicy.compactionDue(nodes: 1_100_001, live: 1_000_000))
         // a small tree: not after every little change
         #expect(!ResourcePolicy.compactionDue(nodes: 60_000, live: 10_000))
         #expect(ResourcePolicy.compactionDue(nodes: 60_001, live: 10_000))

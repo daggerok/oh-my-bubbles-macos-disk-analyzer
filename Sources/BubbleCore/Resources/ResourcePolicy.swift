@@ -96,9 +96,10 @@ public enum ResourcePolicy {
     }
 
     /// A folder read again is added at the end of the tree and its old records stay behind (`FileTree.graft`).
-    /// On a disk that changes all the time that would grow without end: once the leftovers pass a quarter of the
-    /// tree (and 50 000 records) the tree is tidied before it is shown
-    public static func compactionDue(nodes: Int, live: Int) -> Bool { nodes > live + max(live / 4, 50_000) }
+    /// On a disk that changes all the time that would grow without end: once the leftovers pass a tenth of the
+    /// tree (and 50 000 records) the tree is tidied before it is shown. A quarter let a home folder of 7.7 million
+    /// records swing between 460 and 720 MB while idle (1.3.3, see docs/benchmarks.md)
+    public static func compactionDue(nodes: Int, live: Int) -> Bool { nodes > live + max(live / 10, 50_000) }
 
     /// CPU of the app as Activity Monitor shows it: 100 is one core kept busy
     public static func cpuPercent(cpuSeconds: Double, earlier: Double, wallSeconds: Double) -> Double {
