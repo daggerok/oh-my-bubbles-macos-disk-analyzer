@@ -2,8 +2,11 @@
 
 
 /* menu bar */
-"Back" = "Back";
-"Forward" = "Forward";
+"Back (also Left Arrow or Delete)" = "Back (also Left Arrow or Delete)";
+"Forward (also Right Arrow)" = "Forward (also Right Arrow)";
+"Open (also Return)" = "Open (also Return)";
+"Next Item (Down Arrow)" = "Next Item (Down Arrow)";
+"Previous Item (Up Arrow)" = "Previous Item (Up Arrow)";
 "Enclosing Folder" = "Enclosing Folder";
 "Open" = "Open";
 "Sort" = "Sort";
@@ -420,20 +423,16 @@
 "Copied" = "Copied";
 "Copy list" = "Copy list";
 "Filter by a part of the path" = "Filter by a part of the path";
-"Folders only macOS can read. This is normal" = "Folders only macOS can read. This is normal";
 "Reading again:" = "Reading again:";
 "Scanning..." = "Scanning...";
 "Showing scan from %@ · refreshing..." = "Showing scan from %@ · refreshing...";
 "Stop scan" = "Stop scan";
 "The permission of the folder does not let you in, or its disk is not connected. Their sizes are unknown and count as hidden space" = "The permission of the folder does not let you in, or its disk is not connected. Their sizes are unknown and count as hidden space";
 "They need Full Disk Access: click the lock in the toolbar. Their sizes are unknown and count as hidden space" = "They need Full Disk Access: click the lock in the toolbar. Their sizes are unknown and count as hidden space";
-"macOS keeps its own data here; only the system can read it. This is normal, nothing to clean there" = "macOS keeps its own data here; only the system can read it. This is normal, nothing to clean there";
 "%lld folders could not be read|one" = "%lld folder could not be read";
 "%lld folders could not be read|other" = "%lld folders could not be read";
 "%lld of your folders could not be read|one" = "%lld of your folders could not be read";
 "%lld of your folders could not be read|other" = "%lld of your folders could not be read";
-"%lld system folders only macOS can read|one" = "%lld system folder only macOS can read";
-"%lld system folders only macOS can read|other" = "%lld system folders only macOS can read";
 
 /* What the app itself uses, and how it holds back */
 "Stopped: the app reached its memory limit of %@" = "Stopped: the app reached its memory limit of %@";
@@ -458,3 +457,25 @@
 "Show what the app itself uses" = "Show what the app itself uses";
 "Memory limit of the app" = "Memory limit of the app";
 "Memory and processor of the app in the status line. Close to the limit the app drops its lists, pauses the duplicate search and reads with fewer threads; at the limit it stops and says so. It also steps back when the Mac is busy, hot or on Low Power Mode" = "Memory and processor of the app in the status line. Close to the limit the app drops its lists, pauses the duplicate search and reads with fewer threads; at the limit it stops and says so. It also steps back when the Mac is busy, hot or on Low Power Mode";
+
+/* 1.3.3: quiet and light */
+"Admin tools" = "Admin tools";
+"Another user of this Mac" = "Another user of this Mac";
+"Folders only macOS or their owners can read. This is normal" = "Folders only macOS or their owners can read. This is normal";
+"Off: the app shows the last picture and reads the whole disk only when you press Cmd-Shift-R (or when there is no picture yet). On: it may also start a whole-disk scan by itself, at launch or when too much changed" = "Off: the app shows the last picture and reads the whole disk only when you press Cmd-Shift-R (or when there is no picture yet). On: it may also start a whole-disk scan by itself, at launch or when too much changed";
+"Programs an administrator installed keep their data closed: a VPN client, a security agent, an updater" = "Programs an administrator installed keep their data closed: a VPN client, a security agent, an updater";
+"Refresh the picture automatically" = "Refresh the picture automatically";
+"Scanned %@ · not refreshed since - Cmd-Shift-R scans again" = "Scanned %@ · not refreshed since - Cmd-Shift-R scans again";
+"Slowed down - Low Power Mode" = "Slowed down - Low Power Mode";
+"Slowed down - Mac is busy" = "Slowed down - Mac is busy";
+"Slowed down - Mac is hot" = "Slowed down - Mac is hot";
+"Slowed down - Mac low on memory" = "Slowed down - Mac low on memory";
+"Slowed down - in background" = "Slowed down - in background";
+"Slowed down - memory limit" = "Slowed down - memory limit";
+"Stopped - memory" = "Stopped - memory";
+"The home and the temporary files of another account. Only that person can read them" = "The home and the temporary files of another account. Only that person can read them";
+"They belong to macOS, to an admin tool or to another user of this Mac. This is normal, nothing of yours is there" = "They belong to macOS, to an admin tool or to another user of this Mac. This is normal, nothing of yours is there";
+"macOS" = "macOS";
+"macOS keeps its own data here; only the system can read it" = "macOS keeps its own data here; only the system can read it";
+"%lld folders only macOS or their owners can read|one" = "%lld folder only macOS or its owner can read";
+"%lld folders only macOS or their owners can read|other" = "%lld folders only macOS or their owners can read";

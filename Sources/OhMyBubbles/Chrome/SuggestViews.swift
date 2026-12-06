@@ -37,7 +37,7 @@ struct SuggestionsPanel: View {
             }
         }
         .frame(width: 400)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floatingPanel(10)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
         .accessibilityLabel(tr("Suggestions"))

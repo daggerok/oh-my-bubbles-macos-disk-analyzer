@@ -33,6 +33,19 @@ public struct History<Place: Equatable & Sendable>: Sendable, Equatable {
         return true
     }
 
+    /// Leaving a folder upward (a click on the empty space, Cmd-Up) is a step back too: forward then returns into
+    /// the folder that was left. When `parent` is the place before this one that is a plain step back. When it is
+    /// not (the folder was reached by a jump: a search hit, a click on the path), the parent is put in before the
+    /// current place, so forward still leads back into it and everything further forward is kept
+    public mutating func up(to parent: Place) {
+        guard parent != current else { return }
+        if canGoBack, places[index - 1] == parent {
+            index -= 1
+        } else {
+            places.insert(parent, at: index)
+        }
+    }
+
     /// The place on screen changed without a visit (its folder is gone and the nearest parent took over)
     public mutating func replaceCurrent(_ place: Place) {
         places[index] = place

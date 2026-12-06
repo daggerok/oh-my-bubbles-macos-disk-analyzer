@@ -48,7 +48,7 @@ struct DuplicatesPanel: View {
             }
         }
         .frame(width: 420)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floatingPanel(10)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
         .accessibilityLabel(tr("Duplicates"))

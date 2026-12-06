@@ -56,4 +56,11 @@ struct SplashTimelineTests {
         #expect(SplashTimeline.delays(radii: [0.4]) == [0])
         #expect(SplashTimeline.delays(radii: []).isEmpty)
     }
+
+    @Test("going inside takes less time than going back, and not less than a look needs")
+    func goingInsideIsQuicker() {
+        #expect(SplashTimeline.duration(entering: false) == SplashTimeline.duration)
+        #expect(SplashTimeline.duration(entering: true) < SplashTimeline.duration(entering: false))
+        #expect(SplashTimeline.duration(entering: true) >= 0.45)
+    }
 }

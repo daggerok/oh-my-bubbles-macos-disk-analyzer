@@ -34,7 +34,7 @@ struct HoverCard: View {
         }
         .padding(12)
         .frame(width: 300, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floatingPanel(10)
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
     }
@@ -137,7 +137,7 @@ struct AccessCard: View {
         }
         .padding(22)
         .frame(width: 440)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .floatingPanel(16)
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
     }

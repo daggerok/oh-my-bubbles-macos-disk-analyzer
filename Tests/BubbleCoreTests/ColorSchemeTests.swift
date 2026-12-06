@@ -19,6 +19,21 @@ struct ColorSchemeTests {
         }
     }
 
+    @Test("a see-through panel keeps its text readable over every bubble, black and white", arguments: BubbleScheme.allCases)
+    func panel(scheme: BubbleScheme) {
+        for dark in [false, true] {
+            for (name, color) in colors(scheme, dark: dark) + [("black", RGB(0, 0, 0)), ("white", RGB(1, 1, 1))] {
+                let text = PanelGlass.contrast(over: color, dark: dark)
+                let gray = PanelGlass.contrast(over: color, dark: dark, secondary: true)
+                #expect(text >= 7, "\(scheme) \(dark ? "dark" : "light") \(name): \(text)")
+                #expect(gray >= 3, "\(scheme) \(dark ? "dark" : "light") \(name), gray text: \(gray)")
+            }
+        }
+        // see-through enough to notice, solid enough to read
+        #expect(PanelGlass.opacity >= 0.7 && PanelGlass.opacity <= 0.8)
+        #expect(PanelGlass.mixed(over: RGB(1, 0, 0), dark: true) != PanelGlass.mixed(over: RGB(0, 0, 1), dark: true))
+    }
+
     @Test("the kinds of one scheme can be told apart", arguments: BubbleScheme.allCases)
     func distinct(scheme: BubbleScheme) {
         for dark in [false, true] {

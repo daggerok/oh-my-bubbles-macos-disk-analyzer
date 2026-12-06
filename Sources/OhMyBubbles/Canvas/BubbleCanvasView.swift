@@ -20,7 +20,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         var resized: () -> Void = {}
     }
 
-    enum Key { case left, right, up, down, next, previous, open, toggle, escape }
+    enum Key { case left, right, up, down, next, previous, open, toggle, escape, back }
 
     var actions = Actions()
     /// The bubble the keyboard is on
@@ -361,7 +361,7 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         now = targets
         hasPulse = scene.sprites.contains { $0.pulse }
         prepareLabels()
-        animationLength = SplashTimeline.duration * slow
+        animationLength = SplashTimeline.duration(entering: entering) * slow
         animationStart = CACurrentMediaTime()
         lastFrame = 0
         updatePace()
@@ -654,6 +654,8 @@ final class BubbleCanvasView: NSView, MTKViewDelegate {
         case (48, true): actions.key(event.modifierFlags.contains(.shift) ? .previous : .next)
         case (36, true), (76, true): actions.key(.open)
         case (53, true): actions.key(.escape)
+        // Delete (Backspace) without Cmd: back. Cmd-Delete is Remove, in the menu
+        case (51, true): actions.key(.back)
         case (7, true): actions.key(.toggle)
         default: super.keyDown(with: event)
         }

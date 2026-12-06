@@ -13,7 +13,7 @@ git clone https://github.com/daggerok/oh-my-bubbles-macos-disk-analyzer
 make -C oh-my-bubbles-macos-disk-analyzer run
 ```
 
-Next time just type `ohmybubbles` in a terminal, or open "Oh my Bubbles" from Spotlight or `~/Applications`
+Next time just type `oh-my-bubbles` in a terminal, or open "Oh my Bubbles" from Spotlight or `~/Applications`
 
 Update: `git pull` and `make run` again. Remove the app: `make uninstall`
 
@@ -42,22 +42,28 @@ protected folders then show as locked bubbles
   see what every scanner thread reads. The small ring at its start shows how far the scan is; a click on it (or Esc)
   stops the scan and keeps what was read. Folders still being read have a breathing ring
 - While a scan fills the picture in, the bubbles stay where they are and only grow
-- A blue "N folders could not be read" in that line means your own folders the app was not let into; click it for
-  the full list with a filter and "Copy list". Folders only macOS itself can read are normal: they sit folded at the
-  end of that list (the small shield opens it when there is nothing else) and are not counted as a problem
+- A blue "N folders could not be read" in that line means folders that belong to you and still could not be read;
+  click it for the full list with a filter and "Copy list". Folders of macOS, of admin tools (a VPN client, a
+  security agent) and of other users of this Mac are closed on purpose: they sit folded at the end of that list,
+  each kind named (the small shield opens it when there is nothing else), and are not counted as a problem
 - The next launch shows the last picture at once and reads again only the folders that changed since
 - The window starts as a square around the bubble. Move and resize it as you like, the bubbles refit and the size is
   remembered; Window -> Fit to Bubble (Cmd-Option-0) brings the square back
 - Cmd-R reads the folder on screen again; at the top level it scans the whole disk (also Cmd-Shift-R anywhere)
+- The panels over the picture (threads, selection, cards, notices) are a little see-through, so the circle and the
+  bubbles behind them stay visible
 
 ## Always fresh
 
 - The picture follows the disk by itself: a new, changed or removed file shows within seconds, no rescan needed. The
   line at the bottom says "Up to date · changes on the disk show by themselves"
-- After a day or a week the app asks macOS what changed while it was closed and reads only those folders. Cmd-Shift-R
-  still scans everything
-- Settings -> "Follow changes on the disk" turns this off
-- One folder or another disk: `ohmybubbles ~/Downloads`, or File -> Scan Folder... (Cmd-O), or drop a folder on the
+- After a day or a week the app asks macOS what changed while it was closed and reads only those folders, quietly.
+  Cmd-Shift-R still scans everything
+- The app never starts a scan of the whole disk by itself (only when there is no picture yet). When too much changed
+  to catch up, the line says "Scanned 13 h ago · not refreshed since - Cmd-Shift-R scans again" and waits for you.
+  Settings -> Scanning -> "Refresh the picture automatically" lets it scan by itself again
+- Settings -> "Follow changes on the disk" turns the following off
+- One folder or another disk: `oh-my-bubbles ~/Downloads`, or File -> Scan Folder... (Cmd-O), or drop a folder on the
   window. It opens in a window of its own
 - Find by name: the magnifier or Cmd-F, type a part of the name, click a result to see it among its neighbours.
   Files under 1 MB are not found by name
@@ -83,8 +89,9 @@ there: a check box puts the row into the normal selection, and Remove asks twice
 
 ## Duplicates
 
-After a scan the app quietly looks for files with the same content (1 MB or more). It only reads, at low priority,
-and steps aside for a scan or a removal
+After a scan the app quietly looks for files with the same content (1 MB or more). It only reads: one file at a
+time, with the lowest priority for the processor and the disk, at about a quarter of one core, and steps aside for a
+scan or a removal. On a big disk the first search takes a while; later ones are short
 
 - The toolbar shows "Duplicates: 14 GB in 230 groups" once there is 100 MB or more to win; click it, or Cmd-Option-D
 - Each group says "5 copies of IMG_001.jpg - keep one and free 3.2 GB" with the path and date of every copy
@@ -100,12 +107,14 @@ and steps aside for a scan or a removal
 
 ## Settings
 
-Cmd-, opens them. Every choice works at once and is remembered
+Cmd-, opens them: a window with tabs (General, Scanning, Removal, Advanced), each tab scrolls when it is long.
+Every choice works at once and is remembered
 
 - General: language (English or Russian, the whole app follows without a restart), appearance (Auto follows the Mac,
   Light, Dark), colors of the bubbles (Ocean, Sunset, Forest, Mono, Candy - each has a light and a dark set), bubbles
   per level, open at the folder you were in
-- Scanning: scanner threads, follow changes on the disk, look for duplicates, limited mode (never asks for Full Disk Access)
+- Scanning: scanner threads, refresh the picture automatically (off), follow changes on the disk, look for
+  duplicates, limited mode (never asks for Full Disk Access)
 - Removal: to the Trash or away for good, preselect safe items in Suggestions
 - Advanced: show what the app itself uses, the memory limit of the app, clear the cache of the last scan, show the
   removal log in Finder
@@ -122,7 +131,7 @@ The app is a guest on your Mac: it never takes everything and it watches itself
   it can make again, pauses the duplicate search and reads with half the threads. At the limit it turns red: the app
   stops the scan and says so in the bottom line
 - Processor: a scan uses half of the fast cores of the Mac (4 of 8 on the Mac it was built on), at a priority below
-  everything you do yourself. The duplicate search uses two readers at the lowest priority
+  everything you do yourself. The duplicate search is one reader at the lowest priority that rests three quarters of the time
 - It steps back by itself, and the bottom line says why: other apps are busy, the Mac is hot, the Mac is short of
   memory, Low Power Mode is on, or the app is in the background (half the threads; with the window hidden or
   minimized nothing is drawn either)
@@ -143,12 +152,20 @@ The app is a guest on your Mac: it never takes everything and it watches itself
 
 ## Keyboard
 
-- Arrows move a focus ring to the nearest bubble that way, Tab and Shift-Tab walk through all of them
-- Return or Cmd-Down opens the focused folder or shows the card of a file, Cmd-Up goes up, Cmd-[ and Cmd-] back
-  and forward
+- Down and Up move a ring to the next and the previous bubble of the level, in the order of the sort (biggest first
+  unless you chose newest, oldest or by name; "N smaller items" is last). The first Down lands on the first bubble.
+  The ends hold: Down on the last bubble stays there
+- Return (or Cmd-Down) opens the folder under the ring, or shows the card of a file
+- Left arrow or Delete goes back, Right arrow goes forward: into the folder you just left, whichever way you left it
+  (Left, Delete, a click on the empty space, Cmd-Up). Cmd-[ and Cmd-] do the same
+- Back in a level the ring is on the folder you came out of, so Down and Up go on from there
+- Tab and Shift-Tab walk the same order and go around
 - X selects or deselects, Cmd-A selects all, Cmd-Shift-A clears, Cmd-C copies the path
-- Cmd-Delete removes the selection, or the focused bubble when nothing is selected. Cmd-Z puts the last removal back
-- Esc closes the card or drops the focus. A mouse click never leaves a ring behind
+- Cmd-Delete removes the selection, or the bubble under the ring when nothing is selected. Cmd-Z puts the last
+  removal back
+- Esc closes the card or drops the ring. A mouse click never leaves a ring behind. VoiceOver says the name and size
+  of the bubble under the ring
+- The View menu names these keys next to Back, Forward, Open, Next Item and Previous Item
 
 ## Remove
 
@@ -162,7 +179,7 @@ The app is a guest on your Mac: it never takes everything and it watches itself
 - "Delete permanently" in the first dialog removes for good and frees the space at once; no undo
 - Never removed: macOS itself, the standard folders (Applications, Library, your home, Desktop, Documents and the
   like), anything protected by macOS, files in iCloud that are not on this Mac, the app itself. The card says why
-- Try it safely first: `ohmybubbles --dry-run` shows both dialogs and writes what it would do to the log, nothing
+- Try it safely first: `oh-my-bubbles --dry-run` shows both dialogs and writes what it would do to the log, nothing
   is touched. The log of every removal is `removals.jsonl` in
   `~/Library/Application Support/io.github.daggerok.ohmybubbles`
 
@@ -176,7 +193,7 @@ The app is a guest on your Mac: it never takes everything and it watches itself
 
 ## Status
 
-Release 1.3.2: everything above
+Release 1.3.3: everything above
 
 | Release | What you get |
 |---|---|
@@ -189,7 +206,7 @@ Release 1.3.2: everything above
 make build    # debug build
 make test     # swift test
 make app      # dist/Oh my Bubbles.app, signed with your Apple Development identity when there is one
-make run      # app + install to ~/Applications + launcher ~/.local/bin/ohmybubbles + open
+make run      # app + install to ~/Applications + launcher ~/.local/bin/oh-my-bubbles + open
 make smoke    # the app scans a made-up folder, draws a frame, removes and puts back one item there
 make memcheck # the app on a made-up big folder: fails over 300 MB of memory or a quit longer than 0.5 s
 make icon     # draws the app icon again from scripts/make-icon.swift

@@ -3,7 +3,7 @@ import Foundation
 
 /// Where the app is: the disk screen, or a folder (path below the scan root) after skipping its `skip` biggest
 /// items ("smaller items" opened)
-enum Location: Equatable, Sendable, Codable {
+enum Location: Hashable, Sendable, Codable {
     case disk
     case folder(path: [String], skip: Int)
 
@@ -94,6 +94,13 @@ enum Preferences {
     static var keepsFresh: Bool {
         get { store.object(forKey: "keepsFresh") == nil ? true : store.bool(forKey: "keepsFresh") }
         set { write(newValue, forKey: "keepsFresh") }
+    }
+
+    /// A whole-disk scan may start by itself (at launch, or when following the disk falls behind). Off: only Cmd-R
+    /// and Cmd-Shift-R scan, the cached picture is shown and changed folders are read one by one
+    static var refreshesAutomatically: Bool {
+        get { store.bool(forKey: "refreshesAutomatically") }
+        set { write(newValue, forKey: "refreshesAutomatically") }
     }
 
     static var showsList: Bool {
@@ -231,7 +238,7 @@ struct LaunchOptions {
                     // a setting given the AppKit way ("-theme dark"): its value is not a folder
                     if index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") { index += 1 }
                 } else if options.root == nil {
-                    // `ohmybubbles ~/Downloads`: that folder instead of the disk
+                    // `oh-my-bubbles ~/Downloads`: that folder instead of the disk
                     options.root = argument
                 }
             }

@@ -149,3 +149,60 @@ The scan takes 40% longer and leaves ten of the twelve cores to everything else
   The rule is tested; its effect over hours of following a busy disk was not measured
 - `make memcheck` fails above 300 MB of memory or 0.5 s of quit
 
+## 5. Quiet and light (release 1.3.3, R27 and R31)
+
+### What started a whole-disk refresh by itself
+
+Four places in the code called a full scan on their own, all of them about following the disk falling behind:
+no usable history at launch, the catch-up after a launch (more than 20 000 changed folders, events dropped by the
+file system, or no end of the history within 20 s), dropped events while the app runs, and more than 3 000 folders
+to read again in one round. Measured on the owner's Mac during an ordinary working hour: the file system reported
+2 717 changed folders in the 116 s of one home scan, about 1 400 a minute. At that pace the limit of 20 000 is
+passed after a quarter of an hour with the app closed, so nearly every launch ended in "refreshing..." and a full
+scan. A quit in the middle of a scan made it worse: the saved picture and its event stay old
+
+Since 1.3.3 none of these starts a scan when there is a picture, unless "Refresh the picture automatically" is on
+(off by default). The picture stays, the status line says it was not refreshed, Cmd-Shift-R scans. Which of the
+four fired is printed to stderr ("whole-disk refresh asked: ..."). Not measured: which one fired in each of the
+owner's cases, the app of that day wrote no such line
+
+### The duplicate search
+
+Home folder of the owner, about 20 000 candidate files, the app with its window, another copy of the app busy
+on the same Mac during both runs
+
+| Measured | Before (1.3.2) | After (1.3.3) |
+|---|---|---|
+| Readers | 2, background priority | 1, background priority, disk at the throttled policy |
+| Processor of the whole app while it searches (100% is one core) | 90% to 230% here; 105% to 186% on the owner's screenshots | 15% to 25% |
+| Memory while it searches | 219 -> 247 MB here in 80 s; 557 -> 697 MB on the owner's screenshots | 236 to 243 MB over 6 minutes, flat |
+| A busy Mac | paused the search, and it started over from the first file every time | does not pause it; a stopped search keeps what it read |
+
+The memory that grew was per file: the hex text of every hash went through Foundation (`String(format:)`, 64
+autoreleased strings a file) and nothing drained them while the reader stayed in its loop. Now every file has its
+own autorelease pool and the hex is plain Swift. The price: the first search of a big disk takes much longer (it did
+not finish in the 6 minutes of this run); the hashes are kept, so it goes on after a pause and later searches are short
+
+`make memcheck` now also fails when the search takes more than 0.4 of one core on average or the memory grows by
+more than 30 MB while it searches
+
+
+### Memory while idle (owner's finding in 1.3.2: "1 GB · 1%" after hours open)
+
+Measured on the home folder (7.7 million records, 427 GB), the built app started directly, memory as `footprint`
+reports it every 2 s
+
+| Run | Memory |
+|---|---|
+| Scan (72 s) and duplicate search (231 s) done, then idle 17 minutes, following the disk off | 380 MB, the same in every sample |
+| Idle 45 minutes with following on (11 885 small re-reads of changed folders), tidy at a quarter of leftovers | 460 to 719 MB, up and down, no climb over the 45 minutes |
+| The same with the tidy at a tenth of leftovers (this release), 5.5 minutes only: the run was cut short | 483 to 544 MB |
+
+- What holds the memory: the tree itself (about 50 bytes a record, so 380 MB here and more for a whole disk), plus
+  the old records of every folder that was read again. They stay in the tree until it is tidied (`FileTree.graft`,
+  `ResourcePolicy.compactionDue`), and the tidy needs the old and the new tree at once for a moment. That is the
+  saw shape; duplicate groups, the hash memory, the history of levels and the label layers did not grow in the runs
+- Changed in 1.3.3: the tidy starts at a tenth of leftovers instead of a quarter
+- Not reached: "well under 500 MB" with following on. The tree of 7.7 million records alone is 380 MB, a whole
+  disk is bigger. Getting lower needs a tree that reuses the freed records in place, which is not built
+- Not measured: a whole-disk run of an hour with following on, and the last row for longer than 5.5 minutes

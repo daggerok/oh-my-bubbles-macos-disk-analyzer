@@ -110,6 +110,16 @@ final class AppState {
             if keepsFresh { startWatching(since: nil) } else { stopWatching() }
         }
     }
+    /// A whole-disk scan may start by itself (Settings -> Scanning, off by default: owner request R27)
+    var refreshesAutomatically: Bool = false {
+        didSet { Preferences.refreshesAutomatically = refreshesAutomatically }
+    }
+    /// More changed on the disk than following could take in, and no scan was started for it: the status line says
+    /// the picture is old until the user scans
+    var pictureIsOld = false
+    /// The first round after a launch reads what changed while the app was closed, whether the window shows or not
+    @ObservationIgnored var catchUpWaits = false
+    @ObservationIgnored private var scannedOnce = false
     /// The list of the folder on screen next to the bubbles
     var showsList: Bool {
         didSet { Preferences.showsList = showsList }
@@ -128,6 +138,8 @@ final class AppState {
     /// File ids of files that have a twin with its own storage: the canvas marks them
     @ObservationIgnored var twinIDs = Set<UInt64>()
     @ObservationIgnored var duplicateToken: Locked<Bool>?
+    /// Hashes the searches of this launch have read, also the ones that were stopped half way
+    @ObservationIgnored let hashMemory = Locked(HashCache())
     @ObservationIgnored var lastDuplicateRun = Date.distantPast
     @ObservationIgnored var lastRoundQuiet = false
     /// What the finished folders of the running round added up to, when the round began, how many are done
@@ -198,6 +210,10 @@ final class AppState {
     @ObservationIgnored private(set) var details: [String: [LevelItem]] = [:]
     @ObservationIgnored private var detailOrder: [String] = []
     @ObservationIgnored private var place = 0
+    /// Where the keyboard ring was in a place when it was left; forward puts it back
+    @ObservationIgnored private var focusLeft: [Location: UInt64] = [:]
+    /// The folder that was just left by a mouse click: no ring on it, but Up and Down go on from it
+    @ObservationIgnored var focusAnchor: UInt64?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var generation = 0
     /// Held while a scan runs: without it macOS naps an app whose window is covered and the scan crawls
@@ -233,6 +249,8 @@ final class AppState {
     }
     @ObservationIgnored var usageTimer: Timer?
     @ObservationIgnored var usageMark: (cpu: Double, at: TimeInterval)?
+    @ObservationIgnored var cpuSamples: [Double] = []
+    @ObservationIgnored var usageTicks = 0
     @ObservationIgnored var systemLoad = SystemLoad()
     @ObservationIgnored var pressureSource: DispatchSourceMemoryPressure?
     @ObservationIgnored var systemPressure = ResourcePolicy.Pressure.normal
@@ -266,6 +284,7 @@ final class AppState {
         showsUsage = Preferences.showsUsage
         memoryBudget = options.memoryLimitMB.map { Int64(max($0, 16)) * 1_000_000 } ?? Preferences.memoryBudget
         keepsFresh = Preferences.keepsFresh
+        refreshesAutomatically = Preferences.refreshesAutomatically
         showsList = Preferences.showsList
         bubbleLimit = Preferences.bubbleLimit
         permanent = Preferences.permanent
@@ -339,13 +358,29 @@ final class AppState {
             Task {
                 // the last picture first (a fraction of a second), then the question of access and the fresh scan
                 await loadCache()
-                if !catchUp() { decideAccess() }
+                if !catchUp() { scanOrKeep(why: "no history of changes to catch up from") }
             }
             return
         }
         history.visit(.folder(path: options.path, skip: 0))
         rebuild(animated: false)
         decideAccess()
+    }
+
+    /// Following the disk cannot make the picture true (see `ChangePlan.overflow`): the whole disk is read again
+    /// only when there is no picture or the user allowed that; else the picture stays and is marked old.
+    /// One line for whoever started the app from a terminal says which it was and why
+    func scanOrKeep(why: String) {
+        let choice = ChangePlan.overflow(hasPicture: cached != nil, automatic: refreshesAutomatically)
+        FileHandle.standardError.write(Data("whole-disk refresh asked: \(why) -> \(choice == .scanAll ? "scanning" : "kept the picture, marked old")\n".utf8))
+        switch choice {
+        case .scanAll:
+            // the first scan of a launch goes through the question of access; a later one is a plain rescan
+            if scannedOnce { rescanAll() } else { decideAccess() }
+        case .keepAndTell:
+            pictureIsOld = true
+            if keepsFresh, options.demo == nil || options.demo == "live", !options.smoke { startWatching(since: nil) }
+        }
     }
 
     func decideAccess() {
@@ -438,6 +473,12 @@ final class AppState {
     /// Reads these folders again, one after another, and puts each result into the picture. Folders inside
     /// another folder of the list are covered by it
     func rescanFolders(_ paths: [[String]]) {
+        var paths = paths
+        if paths.contains([]), ChangePlan.overflow(hasPicture: true, automatic: refreshesAutomatically) == .keepAndTell {
+            // the top folder gets only its own list read, so it does not cover the other folders of the list
+            paths.removeAll { $0.isEmpty }
+            if !shallowQueue.contains([]) { shallowQueue.append([]) }
+        }
         for path in paths.sorted(by: { $0.count < $1.count }) where !rescanQueue.contains(where: { path.starts(with: $0) }) {
             rescanQueue.removeAll { $0.starts(with: path) }
             rescanQueue.append(path)
@@ -472,7 +513,11 @@ final class AppState {
         var path = rescanQueue.removeFirst()
         path = Array(path.prefix(cached.resolve(path).matched))
         while !path.isEmpty, !FileManager.default.fileExists(atPath: PathDisplay.join(rootPath, path)) { path.removeLast() }
-        if path.isEmpty {
+        if path.isEmpty, ChangePlan.overflow(hasPicture: true, automatic: refreshesAutomatically) == .keepAndTell {
+            // the top folder itself changed: only its own list is read, never the whole disk by itself
+            let keeps = Set(cached.children(of: 0).filter { cached.flags(of: $0).contains(.directory) }.map { cached.name(of: $0) })
+            startScan(limited: limited, scope: [], keeps: keeps)
+        } else if path.isEmpty {
             rescanQueue = []
             shallowQueue = []
             rescanAll()
@@ -489,6 +534,7 @@ final class AppState {
         self.scope = scope
         scopeKeeps = keeps
         if scope == nil {
+            pictureIsOld = false
             // a full scan covers every change reported so far
             applyingEvent = ChangeWatcher.currentEvent
             applyingChanges = []
@@ -496,6 +542,7 @@ final class AppState {
             liveRun = false
         }
         generation += 1
+        scannedOnce = true
         let run = generation
         var scan = ScanEngine.Options(root: rootPath, rootName: volume?.name ?? "Macintosh HD")
         if !isBootDisk { scan.rootName = URL(filePath: rootPath).lastPathComponent }
@@ -699,7 +746,8 @@ final class AppState {
         volume = (try? VolumeInfo.boot()) ?? volume
         if nothingQueued {
             // the round is over: the picture is true up to the event it started from
-            if applyingEvent > 0 { appliedEvent = applyingEvent }
+            // an old picture missed changes: its event stays where it is, so the next launch still knows
+            if applyingEvent > 0, !pictureIsOld { appliedEvent = applyingEvent }
             applyingEvent = 0
             applyingChanges = []
             let quiet = liveRun
@@ -799,19 +847,52 @@ final class AppState {
 
     func go(to location: Location) {
         guard location != history.current else { return }
+        focusLeft[history.current] = focus
         history.visit(location)
         arrived()
     }
 
-    func goBack() { if history.back() { arrived() } }
-    func goForward() { if history.forward() { arrived() } }
-
-    func goUp() {
-        switch history.current {
-        case .disk: break
-        case .folder(let path, let skip):
-            if skip > 0 { go(to: .folder(path: path, skip: 0)) } else if path.isEmpty { go(to: .disk) } else { go(to: .folder(path: Array(path.dropLast()), skip: 0)) }
+    func goBack(byKeyboard: Bool = false) {
+        let from = history.current
+        if history.back() {
+            focusLeft[from] = focus
+            arrived()
+            landOn(from, ring: byKeyboard)
         }
+    }
+
+    /// Into the place that was left by going back or up, with the keyboard ring where it was there
+    func goForward() {
+        let from = history.current
+        guard history.forward() else { return }
+        focusLeft[from] = focus
+        arrived()
+        if let ring = focusLeft[history.current], level.items.contains(where: { $0.id == ring }) { setFocus(ring) }
+    }
+
+    /// A click on the empty space, Cmd-Up: one level up. A step back in the history, so forward (the Right arrow)
+    /// returns into the folder that was left (owner request R30)
+    func goUp() {
+        let parent: Location
+        switch history.current {
+        case .disk: return
+        case .folder(let path, let skip):
+            parent = skip > 0 ? .folder(path: path, skip: 0) : path.isEmpty ? .disk : .folder(path: Array(path.dropLast()), skip: 0)
+        }
+        let from = history.current
+        focusLeft[from] = focus
+        history.up(to: parent)
+        arrived()
+        landOn(from, ring: false)
+    }
+
+    /// Back in a level: the folder that was just left is where Up and Down go on from (R33). With the keyboard
+    /// the ring is put on it; after a mouse click no ring is left behind, the place is only remembered
+    private func landOn(_ left: Location, ring: Bool) {
+        guard case .folder(let here, 0) = history.current, case .folder(let from, _) = left,
+            let index = FocusMove.returning(from: from, to: here, names: level.items.map(\.name))
+        else { return }
+        if ring { setFocus(level.items[index].id) } else { focusAnchor = level.items[index].id }
     }
 
     private func arrived() {
@@ -820,6 +901,7 @@ final class AppState {
         pinned = nil
         canvas.marked = nil
         setFocus(nil)
+        focusAnchor = nil
         if isBootDisk { Preferences.lastLocation = history.current }
         rebuild(animated: true)
         if case .folder(let path, _) = history.current { loadDetail(path) }
@@ -968,9 +1050,13 @@ final class AppState {
             let item = LevelItem(id: LevelItem.rootID, name: volume.name, size: volume.used, flags: .directory)
             level.items = [item]
             level.folder = item
+            // the same space and margin as a level below: the disk comes as close to the edges as its folders do
+            let root = LevelLayout.rootRadius(aspect: Double(canvas.levelAspect))
             scene.sprites = [Sprite(
-                id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: Float(0.86 * min(canvas.levelAspect, 1)), fill: palette.containerFill, ring: palette.accent,
-                style: .gauge, gauge: Float(ByteFormat.fraction(volume.used, of: volume.total)), ringWidth: 13,
+                id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: Float(root), fill: palette.containerFill, ring: palette.accent,
+                style: .gauge, gauge: Float(ByteFormat.fraction(volume.used, of: volume.total)),
+                // the ring grows with the bubble: 13 points in a bubble of 380, never thinner than 10
+                ringWidth: Float(max(root * Double(canvas.levelRadius) * 0.034, 10)),
                 label: Sprite.Label(lines: [
                     volume.name, tr("%@ used of %@", ByteFormat.string(volume.used), ByteFormat.string(volume.total)),
                     tr("%@ available", ByteFormat.string(volume.available)),
@@ -1086,15 +1172,26 @@ final class AppState {
     /// Folders only macOS can read, in the picture on screen
     var unreadableSystem: Int { scanning && showsEngine ? 0 : max(unreadable - unreadableOwn, 0) }
 
-    /// Every folder the scan could not read, the way the user knows the paths
-    func unreadableFolders() -> [String] {
-        readTree { tree in
-            var result: [String] = []
-            for node in 0..<UInt32(tree.count) where tree.flags(of: node).contains(.unreadable) {
-                result.append(PathDisplay.friendly(PathDisplay.join(tree.rootPath, tree.components(of: node)), firmlinks: firmlinks))
-            }
-            return result
-        } ?? []
+    /// Every folder the picture marks as unreadable, with whose it is. Asks the file system for the owner of each
+    /// (a few hundred `lstat` calls): call it off the main thread
+    nonisolated static func unreadableEntries(in tree: FileTree, firmlinks: [String], home: String) -> [UnreadableFolders.Entry] {
+        let me = getuid()
+        var result: [UnreadableFolders.Entry] = []
+        for node in 0..<UInt32(tree.count) where tree.flags(of: node).contains(.unreadable) {
+            let real = PathDisplay.join(tree.rootPath, tree.components(of: node))
+            let path = PathDisplay.friendly(real, firmlinks: firmlinks)
+            var status = stat()
+            let owner: UInt32? = lstat(real, &status) == 0 ? status.st_uid : nil
+            result.append(UnreadableFolders.Entry(path: path, kind: UnreadableFolders.kind(of: path, owner: owner, me: me, home: home)))
+        }
+        return result
+    }
+
+    func unreadableFolders() async -> [UnreadableFolders.Entry] {
+        guard let tree = readTree({ $0 }) else { return [] }
+        let firmlinks = self.firmlinks
+        let homePath = "/" + home
+        return await Task.detached { AppState.unreadableEntries(in: tree, firmlinks: firmlinks, home: homePath) }.value
     }
 
     /// Counts the user's own unreadable folders of the picture, off the main thread
@@ -1106,15 +1203,9 @@ final class AppState {
         let firmlinks = self.firmlinks
         let homePath = "/" + home
         Task {
-            let own = await Task.detached { () -> Int in
-                var own = 0
-                for node in 0..<UInt32(tree.count) where tree.flags(of: node).contains(.unreadable) {
-                    let path = PathDisplay.friendly(PathDisplay.join(tree.rootPath, tree.components(of: node)), firmlinks: firmlinks)
-                    if UnreadableFolders.kind(of: path, home: homePath) == .yours { own += 1 }
-                }
-                return own
+            unreadableOwn = await Task.detached {
+                AppState.unreadableEntries(in: tree, firmlinks: firmlinks, home: homePath).filter { $0.kind == .yours }.count
             }.value
-            unreadableOwn = own
         }
     }
 

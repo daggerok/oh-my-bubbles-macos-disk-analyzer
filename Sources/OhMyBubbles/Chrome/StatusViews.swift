@@ -50,44 +50,48 @@ struct StopRing: View {
 /// is normal, shown neutral and folded
 struct UnreadableList: View {
     let state: AppState
-    @State private var all: [String] = []
+    @State private var all: [UnreadableFolders.Entry] = []
     @State private var filter = ""
-    @State private var showsSystem = false
+    @State private var showsOthers = false
     @State private var copied = false
     @State private var folded: Set<String> = []
 
     var body: some View {
-        let parts = UnreadableFolders.split(all, home: "/" + state.home)
+        let yours = UnreadableFolders.paths(all, of: .yours)
+        let others = all.filter { $0.kind != .yours }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 TextField(tr("Filter by a part of the path"), text: $filter).textFieldStyle(.roundedBorder)
                 Button(copied ? tr("Copied") : tr("Copy list")) {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(all.sorted().joined(separator: "\n"), forType: .string)
+                    NSPasteboard.general.setString(all.map(\.path).sorted().joined(separator: "\n"), forType: .string)
                     copied = true
                 }
             }
             List {
-                if !parts.yours.isEmpty {
+                if !yours.isEmpty {
                     Section {
                         // a row, not a part of the header: a header of a list cuts long text to one line
                         Text(state.limited
                             ? tr("They need Full Disk Access: click the lock in the toolbar. Their sizes are unknown and count as hidden space")
                             : tr("The permission of the folder does not let you in, or its disk is not connected. Their sizes are unknown and count as hidden space"))
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).listRowSeparator(.hidden)
-                        groups(parts.yours)
+                        groups(yours)
                     } header: {
-                        Text(trn("%lld of your folders could not be read", parts.yours.count)).font(.headline)
+                        Text(trn("%lld of your folders could not be read", yours.count)).font(.headline)
                     }
                 }
-                if !parts.system.isEmpty {
+                if !others.isEmpty {
                     Section {
-                        DisclosureGroup(isExpanded: $showsSystem) {
-                            groups(parts.system)
+                        DisclosureGroup(isExpanded: $showsOthers) {
+                            // whose they are, in plain words, each kind with its own list
+                            part(tr("Another user of this Mac"), tr("The home and the temporary files of another account. Only that person can read them"), .otherUser)
+                            part(tr("Admin tools"), tr("Programs an administrator installed keep their data closed: a VPN client, a security agent, an updater"), .adminTool)
+                            part(tr("macOS"), tr("macOS keeps its own data here; only the system can read it"), .system)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(trn("%lld system folders only macOS can read", parts.system.count)).font(.headline)
-                                Text(tr("macOS keeps its own data here; only the system can read it. This is normal, nothing to clean there"))
+                                Text(trn("%lld folders only macOS or their owners can read", others.count)).font(.headline)
+                                Text(tr("They belong to macOS, to an admin tool or to another user of this Mac. This is normal, nothing of yours is there"))
                                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -97,8 +101,21 @@ struct UnreadableList: View {
             .frame(width: 560, height: 360)
         }
         .padding(14)
-        .onAppear { all = state.unreadableFolders() }
-        .onChange(of: filter) { if !filter.isEmpty { showsSystem = true } }
+        .task { all = await state.unreadableFolders() }
+        .onChange(of: filter) { if !filter.isEmpty { showsOthers = true } }
+    }
+
+    @ViewBuilder
+    private func part(_ title: String, _ words: String, _ kind: UnreadableFolders.Kind) -> some View {
+        let paths = UnreadableFolders.paths(all, of: kind)
+        if !paths.isEmpty {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(title) · \(paths.count)").font(.subheadline.weight(.semibold))
+                Text(words).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .listRowSeparator(.hidden)
+            groups(paths)
+        }
     }
 
     @ViewBuilder

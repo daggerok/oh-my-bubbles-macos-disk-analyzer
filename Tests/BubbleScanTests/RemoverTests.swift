@@ -298,6 +298,10 @@ import Testing
         #expect(again.groups == result.groups)
         // stopped: no answer, nothing half-done is shown
         #expect(DuplicateScanner.run(root: fixture.path, candidates: [files], cache: HashCache(), cancelled: Locked(true)) { _ in } == nil)
+        // what a search has read is handed over as it goes, so a stopped search is not lost work
+        let learned = Locked(HashCache())
+        _ = DuplicateScanner.run(root: fixture.path, candidates: [files], cache: HashCache(), cancelled: Locked(false), learned: learned) { _ in }
+        #expect(learned.withLock { $0 } == result.cache)
     }
 
     @Test func aCopyBecomesACloneOnlyWhenTheBytesAreTheSame() throws {

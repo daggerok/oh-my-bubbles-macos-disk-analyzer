@@ -2,8 +2,11 @@
 
 
 /* menu bar */
-"Back" = "Назад";
-"Forward" = "Вперёд";
+"Back (also Left Arrow or Delete)" = "Назад (также стрелка влево или Delete)";
+"Forward (also Right Arrow)" = "Вперёд (также стрелка вправо)";
+"Open (also Return)" = "Открыть (также Return)";
+"Next Item (Down Arrow)" = "Следующий элемент (стрелка вниз)";
+"Previous Item (Up Arrow)" = "Предыдущий элемент (стрелка вверх)";
 "Enclosing Folder" = "Родительская папка";
 "Open" = "Открыть";
 "Sort" = "Порядок";
@@ -434,23 +437,18 @@
 "Copied" = "Скопировано";
 "Copy list" = "Скопировать список";
 "Filter by a part of the path" = "Фильтр по части пути";
-"Folders only macOS can read. This is normal" = "Папки, которые читает только macOS. Это нормально";
 "Reading again:" = "Читаю заново:";
 "Scanning..." = "Сканирую...";
 "Showing scan from %@ · refreshing..." = "Показан скан от %@ · обновляю...";
 "Stop scan" = "Остановить скан";
 "The permission of the folder does not let you in, or its disk is not connected. Their sizes are unknown and count as hidden space" = "Права папки не пускают вас внутрь, или её диск не подключён. Их размеры неизвестны и считаются скрытым местом";
 "They need Full Disk Access: click the lock in the toolbar. Their sizes are unknown and count as hidden space" = "Им нужен Полный доступ к диску: нажмите замок на панели. Их размеры неизвестны и считаются скрытым местом";
-"macOS keeps its own data here; only the system can read it. This is normal, nothing to clean there" = "Здесь macOS хранит свои данные; читать их может только система. Это нормально, чистить там нечего";
 "%lld folders could not be read|one" = "%lld папку не удалось прочитать";
 "%lld folders could not be read|few" = "%lld папки не удалось прочитать";
 "%lld folders could not be read|many" = "%lld папок не удалось прочитать";
 "%lld of your folders could not be read|one" = "%lld вашу папку не удалось прочитать";
 "%lld of your folders could not be read|few" = "%lld ваши папки не удалось прочитать";
 "%lld of your folders could not be read|many" = "%lld ваших папок не удалось прочитать";
-"%lld system folders only macOS can read|one" = "%lld системная папка, которую читает только macOS";
-"%lld system folders only macOS can read|few" = "%lld системные папки, которые читает только macOS";
-"%lld system folders only macOS can read|many" = "%lld системных папок, которые читает только macOS";
 
 /* What the app itself uses, and how it holds back */
 "Stopped: the app reached its memory limit of %@" = "Остановлено: достигнут лимит памяти приложения %@";
@@ -475,3 +473,26 @@
 "Show what the app itself uses" = "Показывать, сколько берёт само приложение";
 "Memory limit of the app" = "Лимит памяти приложения";
 "Memory and processor of the app in the status line. Close to the limit the app drops its lists, pauses the duplicate search and reads with fewer threads; at the limit it stops and says so. It also steps back when the Mac is busy, hot or on Low Power Mode" = "Память и процессор приложения в строке состояния. Близко к лимиту приложение сбрасывает свои списки, ставит поиск дубликатов на паузу и читает меньшим числом потоков; на лимите останавливается и говорит об этом. Оно также уступает, когда Mac занят, нагрелся или экономит энергию";
+
+/* 1.3.3: quiet and light */
+"Admin tools" = "Программы администратора";
+"Another user of this Mac" = "Другой пользователь этого Mac";
+"Folders only macOS or their owners can read. This is normal" = "Папки, которые читает только macOS или их владельцы. Это нормально";
+"Off: the app shows the last picture and reads the whole disk only when you press Cmd-Shift-R (or when there is no picture yet). On: it may also start a whole-disk scan by itself, at launch or when too much changed" = "Выключено: приложение показывает прошлую картинку и читает весь диск, только когда вы нажмёте Cmd-Shift-R (или когда картинки ещё нет). Включено: оно может само начать скан всего диска при запуске или когда изменилось слишком много";
+"Programs an administrator installed keep their data closed: a VPN client, a security agent, an updater" = "Программы, установленные администратором, держат свои данные закрытыми: VPN-клиент, агент безопасности, программа обновления";
+"Refresh the picture automatically" = "Обновлять картинку автоматически";
+"Scanned %@ · not refreshed since - Cmd-Shift-R scans again" = "Просканировано: %@ · с тех пор не обновлялось - Cmd-Shift-R сканирует заново";
+"Slowed down - Low Power Mode" = "Замедлено - энергосбережение";
+"Slowed down - Mac is busy" = "Замедлено - Mac занят";
+"Slowed down - Mac is hot" = "Замедлено - Mac нагрелся";
+"Slowed down - Mac low on memory" = "Замедлено - мало памяти на Mac";
+"Slowed down - in background" = "Замедлено - в фоне";
+"Slowed down - memory limit" = "Замедлено - лимит памяти";
+"Stopped - memory" = "Остановлено - память";
+"The home and the temporary files of another account. Only that person can read them" = "Домашняя папка и временные файлы другой учётной записи. Читать их может только этот человек";
+"They belong to macOS, to an admin tool or to another user of this Mac. This is normal, nothing of yours is there" = "Они принадлежат macOS, программе администратора или другому пользователю этого Mac. Это нормально, вашего там ничего нет";
+"macOS" = "macOS";
+"macOS keeps its own data here; only the system can read it" = "Здесь macOS хранит свои данные; читать их может только система";
+"%lld folders only macOS or their owners can read|one" = "%lld папка, которую читает только macOS или её владелец";
+"%lld folders only macOS or their owners can read|few" = "%lld папки, которые читает только macOS или их владельцы";
+"%lld folders only macOS or their owners can read|many" = "%lld папок, которые читает только macOS или их владельцы";

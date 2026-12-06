@@ -74,7 +74,7 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 
 ## Names
 
-- The app is "Oh my Bubbles": bundle `Oh my Bubbles.app`, command `ohmybubbles`, executable and SwiftPM target
+- The app is "Oh my Bubbles": bundle `Oh my Bubbles.app`, command `oh-my-bubbles` (`ohmybubbles` until 1.3.3), executable and SwiftPM target
   `OhMyBubbles`, bundle id `io.github.daggerok.ohmybubbles` (`AppIdentity.bundleID`)
 - For its first day the app had a singular name and bundle id. The first launch under the new id moves the cache,
   the removal log and the settings over (`IdentityMigration` plans it, `IdentityMigrator` does it; these two and
@@ -169,4 +169,34 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - `FileTree.graft` leftovers: `ResourcePolicy.compactionDue` tidies the tree at the end of a round
 - Checks: `make memcheck`; `--quit-after <s>`, `--memory-limit-mb <n>`, `--demo usage --out <path>` (the readout
   drawn into files without a screen)
+
+## Quiet and light (1.3.3, R27 and R29 to R37)
+
+- The first bubble and a level share one frame: `LevelLayout.rootRadius(aspect:)` is the biggest circle of the
+  rectangle a level spreads over, the view keeps one margin of 14 points for both, the ring of the disk grows with it
+- Floating panels share one background, `floatingPanel()` in `Chrome/FloatingPanel.swift`: the color of
+  `PanelGlass.base` at `PanelGlass.opacity` (0.78), a plain color and not a material, so it looks the same over the
+  Metal canvas and in the offscreen pictures. `ColorSchemeTests` holds the text contrast over every bubble color,
+  black and white; `--demo usage --out <path>` also draws `<path>-glass-light.png` and `-glass-dark.png`
+- A whole-disk scan starts by itself only without a picture or with "Refresh the picture automatically" on:
+  `ChangePlan.overflow` decides, `AppState.scanOrKeep(why:)` follows it and prints the reason to stderr. The four
+  places that used to call `rescanAll` on their own go through it: no usable history at launch, the catch-up after
+  a launch (more than 20 000 changed folders, dropped events, no end of the history in 20 s), dropped events while
+  running, more than 3 000 folders to read again. A change of the top folder reads only its own list
+- A picture that missed changes is `pictureIsOld`: the status line says so and its file system event is not moved
+  forward, so the next launch still knows
+- The folders changed while the app was closed are read as a quiet round (no "refreshing...")
+- Duplicate search: one reader thread at background priority with `IOPOL_THROTTLE` for the disk, `WorkPace` rests
+  after every file and every piece to stay at a quarter of a core (`ResourcePolicy.pause`), an autorelease pool per
+  file, hex without Foundation. `learned` hands the hash cache over also when a search is stopped, the app keeps it
+  for the launch (`hashMemory`) and writes it to the cache folder, so a paused search goes on instead of starting over.
+  A busy Mac no longer pauses it
+- The meter: CPU is the average of the last three seconds, the text changes every other second
+- Unreadable folders are told apart by owner (`lstat`, `st_uid`): `UnreadableFolders.kind(of:owner:me:home:)` gives
+  yours, another user, an admin tool or macOS; only yours is counted in the status line
+- Keys: `FocusMove.step` (Up and Down in the order of the sort, the ends hold, Tab goes around),
+  `FocusMove.returning` (back in a level the ring or the remembered place is the folder that was left),
+  `History.up(to:)` (leaving a folder upward is a step back, forward returns into it)
+- Settings is a `TabView` of grouped forms with one fixed size; going inside a folder takes
+  `SplashTimeline.duration(entering: true)`, a little less than going back
 

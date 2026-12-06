@@ -9,6 +9,21 @@ public enum ChangePlan {
     /// its own list read (what lies deeper is kept, or reported on its own)
     public static let small = 5000
 
+    /// What to do when following the disk cannot keep the picture true: too many folders changed while the app was
+    /// closed, the file system dropped events, or the history of changes is gone
+    public enum Overflow: Equatable, Sendable {
+        /// Read the whole disk again, now
+        case scanAll
+        /// Keep the picture and tell the user it is old; the disk is read again only when asked (Cmd-Shift-R)
+        case keepAndTell
+    }
+
+    /// A whole-disk scan starts by itself only when there is no picture at all, or the user turned "Refresh the
+    /// picture automatically" on (owner request R27; off by default)
+    public static func overflow(hasPicture: Bool, automatic: Bool) -> Overflow {
+        hasPicture && !automatic ? .keepAndTell : .scanAll
+    }
+
     public struct Step: Equatable, Sendable {
         public var path: [String]
         /// Only the list of the folder itself; false: everything below it
