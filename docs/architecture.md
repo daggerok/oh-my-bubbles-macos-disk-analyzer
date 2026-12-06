@@ -170,8 +170,12 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - Checks: `make memcheck`; `--quit-after <s>`, `--memory-limit-mb <n>`, `--demo usage --out <path>` (the readout
   drawn into files without a screen)
 
-## Quiet and light (1.3.3, R27 and R29 to R33)
+## Quiet and light (1.3.3, R27 and R29 to R34)
 
+- Floating panels share one background, `floatingPanel()` in `Chrome/FloatingPanel.swift`: the color of
+  `PanelGlass.base` at `PanelGlass.opacity` (0.78), a plain color and not a material, so it looks the same over the
+  Metal canvas and in the offscreen pictures. `ColorSchemeTests` holds the text contrast over every bubble color,
+  black and white; `--demo usage --out <path>` also draws `<path>-glass-light.png` and `-glass-dark.png`
 - A whole-disk scan starts by itself only without a picture or with "Refresh the picture automatically" on:
   `ChangePlan.overflow` decides, `AppState.scanOrKeep(why:)` follows it and prints the reason to stderr. The four
   places that used to call `rescanAll` on their own go through it: no usable history at launch, the catch-up after

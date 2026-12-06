@@ -38,7 +38,7 @@ struct ListPanel: View {
         .scrollContentBackground(.hidden)
         .accessibilityLabel(tr("Items of this folder"))
         .frame(width: 340)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floatingPanel(10)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
     }
@@ -96,7 +96,7 @@ struct SearchPanel: View {
             }
         }
         .frame(width: 460)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floatingPanel(10)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .shadow(color: .black.opacity(0.2), radius: 10, y: 3)
         .onAppear { typing = true }

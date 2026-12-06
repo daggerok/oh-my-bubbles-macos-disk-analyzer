@@ -81,7 +81,7 @@ struct ContentView: View {
                 if !state.selection.isEmpty {
                     // floats over the picture like every other panel: the bubbles keep their size
                     SelectionTray(state: state)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                        .floatingPanel(10)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
                         .padding(.horizontal, 10)
@@ -368,7 +368,7 @@ struct ActivityPanel: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floatingPanel(10)
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
     }

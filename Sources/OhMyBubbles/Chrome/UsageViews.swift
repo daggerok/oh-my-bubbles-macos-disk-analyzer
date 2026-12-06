@@ -132,6 +132,27 @@ extension AppState {
                 try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: output + "-" + name + ".png"))
             }
         }
+        // the same panel over bubble colors in both themes: how much shows through and how the text reads (R34)
+        for dark in [false, true] {
+            let colors = FileKind.allCases.map { scheme.file($0, dark: dark) } + [scheme.folder(depth: 0, dark: dark)]
+            let glass = ZStack(alignment: .bottom) {
+                HStack(spacing: -30) {
+                    ForEach(Array(colors.enumerated()), id: \.offset) { _, c in
+                        SwiftUI.Circle().fill(Color(red: Double(c.r), green: Double(c.g), blue: Double(c.b))).frame(width: 170, height: 170)
+                    }
+                }
+                ActivityPanel(state: self).padding(.horizontal, 10).padding(.bottom, 8)
+            }
+            .padding(16)
+            .frame(width: 1040)
+            .background(Color(nsColor: dark ? .black : .white))
+            .environment(\.colorScheme, dark ? .dark : .light)
+            let renderer = ImageRenderer(content: glass)
+            renderer.scale = 2
+            if let image = renderer.nsImage, let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) {
+                try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: output + "-glass-" + (dark ? "dark" : "light") + ".png"))
+            }
+        }
         NSApp.terminate(nil)
     }
 }

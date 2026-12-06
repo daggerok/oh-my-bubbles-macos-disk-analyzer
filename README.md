@@ -50,6 +50,8 @@ protected folders then show as locked bubbles
 - The window starts as a square around the bubble. Move and resize it as you like, the bubbles refit and the size is
   remembered; Window -> Fit to Bubble (Cmd-Option-0) brings the square back
 - Cmd-R reads the folder on screen again; at the top level it scans the whole disk (also Cmd-Shift-R anywhere)
+- The panels over the picture (threads, selection, cards, notices) are a little see-through, so the circle and the
+  bubbles behind them stay visible
 
 ## Always fresh
 
