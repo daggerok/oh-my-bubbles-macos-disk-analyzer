@@ -9,6 +9,17 @@ public struct LevelLayout: Sendable, Equatable {
         public let circle: Circle
     }
 
+    /// Radius of the one bubble that stands for the whole root (the disk, later a folder or a file given on the
+    /// command line): the biggest circle of the same space a level spreads over, so it comes as close to the edges
+    /// as the bubbles of the level below (owner request R37). The space is the rectangle from (-aspect, -1) to
+    /// (aspect, 1), and the view puts the same margin around it for both
+    public static func rootRadius(aspect: Double) -> Double { min(max(aspect, 0), 1) }
+
+    /// How far a set of circles reaches from the middle, as a share of the space of `aspect`: 1 touches an edge
+    public static func reach(of circles: [Circle], aspect: Double) -> Double {
+        circles.map { max((abs($0.x) + $0.r) / max(aspect, 0.05), abs($0.y) + $0.r) }.max() ?? 0
+    }
+
     public var bubbles: [Bubble] = []
     /// Indices that did not get a bubble of their own, biggest first
     public var folded: [Int] = []

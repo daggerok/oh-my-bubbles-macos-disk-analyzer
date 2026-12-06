@@ -1050,9 +1050,13 @@ final class AppState {
             let item = LevelItem(id: LevelItem.rootID, name: volume.name, size: volume.used, flags: .directory)
             level.items = [item]
             level.folder = item
+            // the same space and margin as a level below: the disk comes as close to the edges as its folders do
+            let root = LevelLayout.rootRadius(aspect: Double(canvas.levelAspect))
             scene.sprites = [Sprite(
-                id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: Float(0.86 * min(canvas.levelAspect, 1)), fill: palette.containerFill, ring: palette.accent,
-                style: .gauge, gauge: Float(ByteFormat.fraction(volume.used, of: volume.total)), ringWidth: 13,
+                id: LevelItem.rootID, layer: .bubble, x: 0, y: 0, r: Float(root), fill: palette.containerFill, ring: palette.accent,
+                style: .gauge, gauge: Float(ByteFormat.fraction(volume.used, of: volume.total)),
+                // the ring grows with the bubble: 13 points in a bubble of 380, never thinner than 10
+                ringWidth: Float(max(root * Double(canvas.levelRadius) * 0.034, 10)),
                 label: Sprite.Label(lines: [
                     volume.name, tr("%@ used of %@", ByteFormat.string(volume.used), ByteFormat.string(volume.total)),
                     tr("%@ available", ByteFormat.string(volume.available)),

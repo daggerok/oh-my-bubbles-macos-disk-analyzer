@@ -170,8 +170,10 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - Checks: `make memcheck`; `--quit-after <s>`, `--memory-limit-mb <n>`, `--demo usage --out <path>` (the readout
   drawn into files without a screen)
 
-## Quiet and light (1.3.3, R27 and R29 to R34)
+## Quiet and light (1.3.3, R27 and R29 to R37)
 
+- The first bubble and a level share one frame: `LevelLayout.rootRadius(aspect:)` is the biggest circle of the
+  rectangle a level spreads over, the view keeps one margin of 14 points for both, the ring of the disk grows with it
 - Floating panels share one background, `floatingPanel()` in `Chrome/FloatingPanel.swift`: the color of
   `PanelGlass.base` at `PanelGlass.opacity` (0.78), a plain color and not a material, so it looks the same over the
   Metal canvas and in the offscreen pictures. `ColorSchemeTests` holds the text contrast over every bubble color,
