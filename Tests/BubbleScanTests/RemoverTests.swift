@@ -234,13 +234,18 @@ import Testing
         }
         for mode in [RemovalMode.trash, .permanent] {
             // the copy itself, the copy that stays, and the copy that stays being gone
-            for (index, spoil) in [{ try edit(copy, seconds: 2_000_000_000) }, { try edit(kept, seconds: 2_000_000_000) }, { try FileManager.default.removeItem(atPath: kept) }].enumerated() {
+            let spoils: [(changed: String, spoil: () throws -> Void)] = [
+                (copy, { try edit(copy, seconds: 2_000_000_000) }),
+                (kept, { try edit(kept, seconds: 2_000_000_000) }),
+                (kept, { try FileManager.default.removeItem(atPath: kept) }),
+            ]
+            for (changed, spoil) in spoils {
                 try fixture.write("data/copy.bin", bytes: 4096)
                 try fixture.write("data/kept.bin", bytes: 4096)
                 let item = RemovalItem(path: copy, fileID: inode(copy), size: 4096, unchanged: [stamp(copy), stamp(kept)])
                 #expect(remover.refusal(for: item, mode: mode) == nil)
                 try spoil()
-                #expect(remover.remove([item], mode: mode)[0].error == "Changed since the duplicate search: \(index == 0 ? copy : kept)")
+                #expect(remover.remove([item], mode: mode)[0].error == "Changed since the duplicate search: \(changed)")
                 #expect(exists(copy))
             }
             // nothing changed: it goes, the other one stays
