@@ -101,31 +101,37 @@ extension AppState {
             pauseDuplicates()
             let outcomes = await Task.detached { remover.remove(items, mode: mode) }.value
             let done = outcomes.filter { $0.error == nil }
+            let partly = outcomes.filter(\.partial)
+            let logError = outcomes.compactMap(\.logError).first
             let size = done.reduce(0) { $0 + $1.size }
-            var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { tr("%@: %@", name(outcome.path), $0) } })
-            let count = done.count == 1 ? "\"\(name(done[0].path))\"" : trn("%lld items", done.count)
+            var toast = Toast(lines: [], failures: failures(of: outcomes))
+            let count = title(of: done)
             if done.isEmpty {
-                toast.lines = [tr("Nothing was removed")]
+                if partly.isEmpty { toast.lines = [tr("Nothing was removed")] }
             } else if remover.dryRun {
                 toast.lines = [
                     mode == .trash
                         ? tr("Dry run: %@ would be moved to the Trash (%@), nothing was touched", count, ByteFormat.string(size))
                         : tr("Dry run: %@ would be deleted permanently (%@), nothing was touched", count, ByteFormat.string(size)),
-                    tr("Written to removals.jsonl in %@", shortPath(remover.log.folder)),
                 ]
+                if logError == nil { toast.lines.append(tr("Written to removals.jsonl in %@", shortPath(remover.log.folder))) }
             } else if mode == .trash {
                 toast.lines = [tr("Moved %@ to the Trash · %@ will be freed when you empty it", count, ByteFormat.string(size))]
                 if let place = done[0].trash, done.count == 1 { toast.lines.append(tr("Now at %@", shortPath(place))) }
-                toast.offersUndo = true
+                toast.offersUndo = logError == nil
             } else {
                 let measured = Self.freeBytes(at: root) - freeBefore
                 toast.lines = [tr("Deleted %@ · %@ freed", count, measured > 0 ? ByteFormat.string(measured) : tr("about %@", ByteFormat.string(size)))]
             }
+            if !partly.isEmpty {
+                let gone = ByteFormat.string(partly.reduce(0) { $0 + $1.size })
+                toast.lines.append(tr("Partly deleted %@ (about %@), the rest is still at its place", title(of: partly), gone))
+            }
             show(toast)
-            guard !remover.dryRun, !done.isEmpty else { return }
+            guard !remover.dryRun, !done.isEmpty || !partly.isEmpty else { return }
             canUndo = remover.canUndo
             if request.fromSelection { selection.clear() }
-            await forget(done.map(\.path))
+            await forget(done.map(\.path), changed: partly.map(\.path))
         }
     }
 
@@ -136,7 +142,7 @@ extension AppState {
         Task {
             let outcomes = await Task.detached { remover.undoLast() }.value
             let done = outcomes.filter { $0.error == nil }
-            var toast = Toast(lines: [], failures: outcomes.compactMap { outcome in outcome.error.map { tr("%@: %@", name(outcome.path), $0) } })
+            var toast = Toast(lines: [], failures: failures(of: outcomes))
             toast.lines = [done.isEmpty ? tr("Nothing was put back") : done.count == 1 ? tr("Put back \"%@\"", name(done[0].path)) : trn("Put back %lld items", done.count)]
             show(toast)
             canUndo = remover.canUndo
@@ -156,10 +162,21 @@ extension AppState {
         }
     }
 
-    /// The removed items leave the picture at once, then their parent folders are read again
-    private func forget(_ paths: [String]) async {
+    /// What went wrong, one line each: the log first, it concerns every item
+    private func failures(of outcomes: [RemovalOutcome]) -> [String] {
+        outcomes.compactMap(\.logError).prefix(1)
+            + outcomes.compactMap { outcome in outcome.error.map { tr("%@: %@", name(outcome.path), $0) } }
+    }
+
+    private func title(of outcomes: [RemovalOutcome]) -> String {
+        outcomes.count == 1 ? "\"\(name(outcomes[0].path))\"" : trn("%lld items", outcomes.count)
+    }
+
+    /// The removed items leave the picture at once, then their parent folders are read again. `changed` lost only a
+    /// part: they stay in the picture and are read again with their parents
+    private func forget(_ paths: [String], changed: [String]) async {
         let components = paths.compactMap(treePath)
-        if let base = cached {
+        if let base = cached, !components.isEmpty {
             let tree = await Task.detached { () -> FileTree in
                 var nodes: Set<UInt32> = []
                 for path in components {
@@ -170,7 +187,9 @@ extension AppState {
             }.value
             show(tree)
         }
-        rescanFolders(components.map { Array($0.dropLast()) })
+        let parts = changed.compactMap(treePath)
+        // the parts by themselves too: of the top folder only the list may be read
+        rescanFolders((components + parts).map { Array($0.dropLast()) } + parts)
     }
 
     private func name(_ path: String) -> String { path.split(separator: "/").last.map(String.init) ?? path }

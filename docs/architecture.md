@@ -51,8 +51,8 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - `TrashPath` (pure) gives the place in the Trash: the Trash folder plus the full original path, nothing else
 - `Remover` (BubbleScan) renames with `RENAME_EXCL`, so nothing in the Trash is ever overwritten; it refuses a path
   whose file id differs from the scan, a taken place in the Trash, a parent that is not writable. `--dry-run` only logs
-- `RemovalLog` is `removals.jsonl` in the app's Application Support folder; undo reads the last batch from it and
-  takes away only the Trash folders that removal created
+- `RemovalLog` is `removals.jsonl` in the app's Application Support folder; undo reads from it the last batch
+  that is still in the Trash and takes away only the Trash folders that removal created
 - After a removal the nodes leave the tree at once (`FileTree.removing`), then the parent folder is read again by a
   second `ScanEngine` rooted there and grafted in (`FileTree.replacing`). Cmd-R in a folder is the same graft
 - A graft counts clones and hard links only inside the folder it read, so a clone whose owner lives elsewhere may be
@@ -210,8 +210,8 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
   comes up. Any new option with a value must keep that in mind; `--report-start` prints the first picture as JSON
   and quits (smoke uses it)
 - `RemovalLog.removedItems` reads `removals.jsonl` into the list with a place for each item (in the Trash, put back,
-  deleted, gone); a line of kind `purged` marks what the tab deleted from the Trash. `Remover.putBack`, `purge`,
-  `emptyTrash`, `trashSize` and `trashRoots`; `isInTrash` is the one gate of both deletions: nothing outside a Trash
-  folder can be deleted by them, also not through a changed log line
+  deleted, partly deleted, gone); a line of kind `purged` marks what the tab deleted from the Trash.
+  `Remover.putBack`, `purge`, `emptyTrash`, `trashSize` and `trashRoots`; `isInTrash` is the one gate of both
+  deletions: nothing outside a Trash folder can be deleted by them, also not through a changed log line
 - `TwoQuestions` is the shared pair of alerts for Settings; `--demo removed` with `--root` and `--trash-root` draws
   the tab on a made-up folder

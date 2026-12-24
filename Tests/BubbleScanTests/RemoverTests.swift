@@ -122,6 +122,114 @@ import Testing
         #expect(exists(fixture.path + "/trash" + path))
     }
 
+    @Test func aFailedUndoStaysUndoable() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/a.bin", bytes: 100)
+        try fixture.write("other/b.bin", bytes: 100)
+        let path = fixture.path + "/data/a.bin"
+        let remover = remover(fixture)
+        _ = remover.remove([RemovalItem(path: path)], mode: .trash)
+        // the place is taken: nothing comes back, and the log does not say it did
+        try fixture.write("data/a.bin", bytes: 7)
+        #expect(remover.undoLast().map { $0.error != nil } == [true])
+        #expect(remover.log.records().map(\.kind) == [.removed])
+        #expect(remover.log.removedItems().map(\.place) == [.inTrash])
+        #expect(remover.canUndo)
+        try FileManager.default.removeItem(atPath: path)
+        // a window opened on another folder shares the log, but neither offers this removal nor spoils it
+        var window = remover
+        window.allowedRoot = fixture.path + "/other"
+        #expect(!window.canUndo)
+        #expect(window.undoLast().isEmpty)
+        #expect(window.putBack(remover.log.lastUndoable()).map { $0.error != nil } == [true])
+        // its own removal is found also under a newer one made elsewhere
+        _ = window.remove([RemovalItem(path: fixture.path + "/other/b.bin")], mode: .trash)
+        window.allowedRoot = fixture.path + "/data"
+        #expect(window.undoLast().map(\.path) == [path])
+        #expect(exists(path))
+        #expect(remover.undoLast().map(\.path) == [fixture.path + "/other/b.bin"])
+        #expect(!remover.canUndo)
+    }
+
+    @Test func anEmptiedTrashDoesNotHideTheRemovalBefore() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        for name in ["a.bin", "b.bin"] { try fixture.write("data/" + name, bytes: 100) }
+        let remover = remover(fixture)
+        for name in ["a.bin", "b.bin"] { _ = remover.remove([RemovalItem(path: fixture.path + "/data/" + name)], mode: .trash) }
+        try FileManager.default.removeItem(atPath: fixture.path + "/trash" + fixture.path + "/data/b.bin")
+        #expect(remover.undoLast().map(\.path) == [fixture.path + "/data/a.bin"])
+        #expect(exists(fixture.path + "/data/a.bin"))
+        #expect(!remover.canUndo)
+    }
+
+    @Test func aDryRunPutsNothingBack() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/sub/a.bin", bytes: 100)
+        let path = fixture.path + "/data/sub/a.bin"
+        var remover = remover(fixture)
+        _ = remover.remove([RemovalItem(path: path)], mode: .trash)
+        try FileManager.default.removeItem(atPath: fixture.path + "/data/sub")
+        remover.dryRun = true
+        #expect(!remover.canUndo)
+        #expect(remover.putBack(remover.log.removedItems().map(\.record)).map(\.error) == [nil])
+        #expect(!exists(fixture.path + "/data/sub"))
+        #expect(exists(fixture.path + "/trash" + path))
+        #expect(remover.log.records().map(\.kind) == [.removed])
+    }
+
+    @Test func aDeletionStoppedHalfwayIsToldAndLogged() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        for index in 0..<5 { try fixture.write("data/folder/\(index).bin", bytes: 8192) }
+        try fixture.write("data/shut/only.bin", bytes: 8192)
+        let folder = fixture.path + "/data/folder"
+        // the last file in the order of the file system is locked, so the others go first
+        let handle = try #require(opendir(folder))
+        var names: [String] = []
+        while let entry = readdir(handle) {
+            let name = withUnsafeBytes(of: &entry.pointee.d_name) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+            if name != ".", name != ".." { names.append(name) }
+        }
+        closedir(handle)
+        let locked = [folder + "/" + (try #require(names.last)), fixture.path + "/data/shut/only.bin"]
+        for path in locked { #expect(chflags(path, UInt32(UF_IMMUTABLE)) == 0) }
+        defer { for path in locked { chflags(path, 0) } }
+
+        let remover = remover(fixture)
+        let outcomes = remover.remove(
+            [RemovalItem(path: folder, size: 40960), RemovalItem(path: fixture.path + "/data/shut", size: 8192)], mode: .permanent)
+        #expect(outcomes.map { $0.error != nil } == [true, true])
+        // nothing went from the second folder: that is a plain failure
+        #expect(outcomes.map(\.partial) == [true, false])
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder).count
+        #expect(left < 5)
+        #expect(outcomes[0].size == Int64(5 - left) * 8192)
+        let list = remover.log.removedItems()
+        #expect(list.map(\.place) == [.partlyDeleted])
+        #expect(list.first?.record.size == outcomes[0].size)
+        #expect(!remover.canUndo)
+    }
+
+    @Test func aFailedLogIsToldApartFromTheFiles() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/a.bin", bytes: 100)
+        // a file where the log folder should be
+        try fixture.write("log", bytes: 8)
+        let path = fixture.path + "/data/a.bin"
+        let remover = remover(fixture)
+        let outcomes = remover.remove([RemovalItem(path: path), RemovalItem(path: fixture.path + "/data/none")], mode: .trash)
+        #expect(!exists(path))
+        #expect(outcomes[0].error == nil)
+        #expect(outcomes[0].logError != nil)
+        // the one that never moved has only its own error
+        #expect(outcomes[1].error == "No longer there")
+        #expect(outcomes[1].logError == nil)
+    }
+
     @Test func permanentRemovalDeletesAndHasNoUndo() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

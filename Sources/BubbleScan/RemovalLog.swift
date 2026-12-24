@@ -22,6 +22,8 @@ public struct RemovalRecord: Codable, Sendable, Equatable {
     public var size: Int64
     /// Folders the removal had to create inside the Trash, outermost first; undo takes away exactly these
     public var createdFolders: [String] = []
+    /// A permanent removal that stopped halfway: `size` is gone, the rest is still at `original`. Missing in older logs
+    public var partial: Bool?
 }
 
 /// The removal log: one JSON object per line in `removals.jsonl`, readable only by the owner
@@ -63,11 +65,15 @@ public struct RemovalLog: Sendable {
         return text.split(separator: "\n").compactMap { try? decoder.decode(RemovalRecord.self, from: Data($0.utf8)) }
     }
 
-    /// The items of the newest removal to the Trash that was not put back yet
-    public func lastUndoable() -> [RemovalRecord] {
+    /// The items of the newest removal to the Trash that was not put back yet. A removal with nothing left in the
+    /// Trash, or with nothing `inside` the given folder, is passed over: it would hide the ones before it for good
+    public func lastUndoable(inside root: String? = nil, exists: (String) -> Bool = RemovalLog.exists) -> [RemovalRecord] {
         let all = records()
         let settled = Set(all.filter { $0.kind == .undone || $0.kind == .purged }.map(\.key))
-        guard let last = all.last(where: { $0.kind == .removed && $0.mode == .trash && !settled.contains($0.key) })
+        guard let last = all.last(where: { record in
+            record.kind == .removed && record.mode == .trash && !settled.contains(record.key)
+                && root.map { record.original.hasPrefix($0 + "/") } ?? true && record.trash.map(exists) ?? false
+        })
         else { return [] }
         return all.filter { $0.batch == last.batch && $0.kind == .removed && !settled.contains($0.key) }
     }
@@ -81,6 +87,8 @@ public struct RemovalLog: Sendable {
             let place: RemovedItem.Place
             if putBack.contains(record.key) {
                 place = .putBack
+            } else if record.partial == true {
+                place = .partlyDeleted
             } else if record.mode == .permanent || purged.contains(record.key) {
                 place = .deleted
             } else if let trash = record.trash, exists(trash) {
@@ -107,6 +115,8 @@ public struct RemovedItem: Sendable, Equatable, Identifiable {
         case putBack
         /// Deleted for good by this app: removed without the Trash, or deleted from the Trash in this list
         case deleted
+        /// Deleting for good stopped halfway: the rest is still at its place
+        case partlyDeleted
         /// Not in the Trash any more and not by this app: the Trash was emptied or the item was moved by hand
         case gone
     }

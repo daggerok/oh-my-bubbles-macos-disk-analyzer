@@ -209,10 +209,12 @@
 "Dry run: %@ would be moved to the Trash (%@), nothing was touched" = "Пробный запуск: %@ было бы перемещено в Корзину (%@), ничего не затронуто";
 "Dry run: %@ would be deleted permanently (%@), nothing was touched" = "Пробный запуск: %@ было бы удалено навсегда (%@), ничего не затронуто";
 "Written to removals.jsonl in %@" = "Записано в removals.jsonl в %@";
+"Partly deleted %@ (about %@), the rest is still at its place" = "Удалено частично: %@ (около %@), остальное на своём месте";
 "Moved %@ to the Trash · %@ will be freed when you empty it" = "Перемещено в Корзину: %@ · %@ освободится после очистки Корзины";
 "Now at %@" = "Теперь здесь: %@";
 "Deleted %@ · %@ freed" = "Удалено: %@ · освобождено %@";
 "Nothing was put back" = "Ничего не возвращено";
+"Dry run: \"%@\" would be put back, nothing was touched" = "Пробный запуск: «%@» было бы возвращено, ничего не затронуто";
 "Put back \"%@\"" = "Возвращено: «%@»";
 "Put back %lld items|one" = "Возвращён %lld объект";
 "Put back %lld items|few" = "Возвращено %lld объекта";
@@ -235,7 +237,7 @@
 "No Trash for this volume" = "Для этого тома нет Корзины";
 "Already in the Trash at %@: empty the Trash or move it first" = "Уже в Корзине в %@: очистите Корзину или сначала переместите это";
 "The Trash is on another volume" = "Корзина находится на другом томе";
-"Removed, but the log could not be written: undo will not work" = "Удалено, но журнал записать не удалось: отмена не сработает";
+"The removal log could not be written: Undo and Removed items will miss this" = "Не удалось записать журнал удалений: «Отменить» и «Удалённое» об этом не узнают";
 "Cannot create %@: %@" = "Не удалось создать %@: %@";
 "Outside %@" = "Вне %@";
 "Something else is at %@ now" = "Теперь в %@ уже что-то другое";
@@ -520,6 +522,7 @@
 "Yes, I want to delete" = "Да, хочу удалить";
 "Yes, I want to empty it" = "Да, хочу очистить";
 "deleted for good" = "удалено навсегда";
+"partly deleted, the rest is at its place" = "удалено частично, остальное на своём месте";
 "gone from the Trash" = "в Корзине уже нет";
 "in the Trash" = "в Корзине";
 "put back" = "возвращено";

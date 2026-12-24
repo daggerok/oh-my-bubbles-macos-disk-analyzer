@@ -60,7 +60,7 @@ struct RemovedItemRow: View {
             if item.place == .inTrash {
                 Button(tr("Put back")) { state.putBack(item) }
             }
-            if item.place == .inTrash || item.place == .putBack {
+            if [.inTrash, .putBack, .partlyDeleted].contains(item.place) {
                 Button(tr("Show in Finder")) { state.reveal(item) }
             }
         }
@@ -74,13 +74,14 @@ struct RemovedItemRow: View {
         case .inTrash: tr("in the Trash")
         case .putBack: tr("put back")
         case .deleted: tr("deleted for good")
+        case .partlyDeleted: tr("partly deleted, the rest is at its place")
         case .gone: tr("gone from the Trash")
         }
     }
 
     static func color(of place: RemovedItem.Place) -> Color {
         switch place {
-        case .inTrash: .orange
+        case .inTrash, .partlyDeleted: .orange
         case .putBack: .green
         case .deleted, .gone: .secondary
         }
