@@ -210,6 +210,48 @@ import Testing
         chmod(fixture.path + "/closed", 0o700)
         #expect(exists(fixture.path + "/closed/a.bin"))
     }
+
+    @Test func aDuplicateIsRemovedOnlyWhileItAndTheKeptCopyAreWhatTheSearchSaw() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let remover = remover(fixture)
+        let copy = fixture.path + "/data/copy.bin"
+        let kept = fixture.path + "/data/kept.bin"
+        func stamp(_ path: String) -> FileStamp {
+            var info = stat()
+            lstat(path, &info)
+            return FileStamp(path: path, size: Int64(info.st_size), mtime: UInt32(info.st_mtimespec.tv_sec))
+        }
+        func edit(_ path: String, seconds: Int) throws {
+            // an edit in place that keeps the size and the file id, some time later
+            let id = inode(path)
+            let handle = try FileHandle(forWritingTo: URL(filePath: path))
+            try handle.write(contentsOf: Data([1, 2, 3]))
+            try handle.close()
+            var times = [timeval(tv_sec: seconds, tv_usec: 0), timeval(tv_sec: seconds, tv_usec: 0)]
+            #expect(utimes(path, &times) == 0)
+            #expect(inode(path) == id)
+        }
+        for mode in [RemovalMode.trash, .permanent] {
+            // the copy itself, the copy that stays, and the copy that stays being gone
+            for (index, spoil) in [{ try edit(copy, seconds: 2_000_000_000) }, { try edit(kept, seconds: 2_000_000_000) }, { try FileManager.default.removeItem(atPath: kept) }].enumerated() {
+                try fixture.write("data/copy.bin", bytes: 4096)
+                try fixture.write("data/kept.bin", bytes: 4096)
+                let item = RemovalItem(path: copy, fileID: inode(copy), size: 4096, unchanged: [stamp(copy), stamp(kept)])
+                #expect(remover.refusal(for: item, mode: mode) == nil)
+                try spoil()
+                #expect(remover.remove([item], mode: mode)[0].error == "Changed since the duplicate search: \(index == 0 ? copy : kept)")
+                #expect(exists(copy))
+            }
+            // nothing changed: it goes, the other one stays
+            try fixture.write("data/copy.bin", bytes: 4096)
+            try fixture.write("data/kept.bin", bytes: 4096)
+            let item = RemovalItem(path: copy, fileID: inode(copy), size: 4096, unchanged: [stamp(copy), stamp(kept)])
+            #expect(remover.remove([item], mode: mode)[0].error == nil)
+            #expect(!exists(copy))
+            #expect(exists(kept))
+        }
+    }
 }
 
 @Suite struct FreedSpaceMeterTests {
@@ -353,47 +395,5 @@ import Testing
         try FileManager.default.removeItem(atPath: fixture.path + "/b/copy.bin")
         let gone = try #require(DuplicateScanner.run(root: fixture.path, candidates: [files], cache: after.cache, cancelled: Locked(false)) { _ in })
         #expect(gone.groups.isEmpty)
-    }
-
-    @Test func aDuplicateIsRemovedOnlyWhileItAndTheKeptCopyAreWhatTheSearchSaw() throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        let remover = remover(fixture)
-        let copy = fixture.path + "/data/copy.bin"
-        let kept = fixture.path + "/data/kept.bin"
-        func stamp(_ path: String) -> FileStamp {
-            var info = stat()
-            lstat(path, &info)
-            return FileStamp(path: path, size: Int64(info.st_size), mtime: UInt32(info.st_mtimespec.tv_sec))
-        }
-        func edit(_ path: String, seconds: Int) throws {
-            // an edit in place that keeps the size and the file id, some time later
-            let id = inode(path)
-            let handle = try FileHandle(forWritingTo: URL(filePath: path))
-            try handle.write(contentsOf: Data([1, 2, 3]))
-            try handle.close()
-            var times = [timeval(tv_sec: seconds, tv_usec: 0), timeval(tv_sec: seconds, tv_usec: 0)]
-            #expect(utimes(path, &times) == 0)
-            #expect(inode(path) == id)
-        }
-        for mode in [RemovalMode.trash, .permanent] {
-            // the copy itself, the copy that stays, and the copy that stays being gone
-            for (index, spoil) in [{ try edit(copy, seconds: 2_000_000_000) }, { try edit(kept, seconds: 2_000_000_000) }, { try FileManager.default.removeItem(atPath: kept) }].enumerated() {
-                try fixture.write("data/copy.bin", bytes: 4096)
-                try fixture.write("data/kept.bin", bytes: 4096)
-                let item = RemovalItem(path: copy, fileID: inode(copy), size: 4096, unchanged: [stamp(copy), stamp(kept)])
-                #expect(remover.refusal(for: item, mode: mode) == nil)
-                try spoil()
-                #expect(remover.remove([item], mode: mode)[0].error == "Changed since the duplicate search: \(index == 0 ? copy : kept)")
-                #expect(exists(copy))
-            }
-            // nothing changed: it goes, the other one stays
-            try fixture.write("data/copy.bin", bytes: 4096)
-            try fixture.write("data/kept.bin", bytes: 4096)
-            let item = RemovalItem(path: copy, fileID: inode(copy), size: 4096, unchanged: [stamp(copy), stamp(kept)])
-            #expect(remover.remove([item], mode: mode)[0].error == nil)
-            #expect(!exists(copy))
-            #expect(exists(kept))
-        }
     }
 }
