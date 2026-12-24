@@ -204,8 +204,10 @@ scan or a removal. On a big disk the first search takes a while; later ones are 
 - By default the item moves to the Trash and keeps its full path there: `/Users/you/Downloads/old` lands in
   `~/.Trash/Users/you/Downloads/old`, so you always see where it was. Nothing else is written into the Trash. If that
   place in the Trash is taken, the app refuses and says so: empty the Trash or move the old one first
-- Undo (the button in the message, or Cmd-Z) puts the last removal back
-- "Delete permanently" in the first dialog removes for good and frees the space at once; no undo
+- Undo (the button in the message, or Cmd-Z) puts the last removal back. What could not be put back stays in the
+  Trash and in the list, so you can try again. A window opened on one folder undoes only removals inside that folder
+- "Delete permanently" in the first dialog removes for good and frees the space at once; no undo. If macOS stops
+  halfway (a locked file, no rights), the app says "Partly deleted" and reads the folder again
 - Never removed: macOS itself, the standard folders (Applications, Library, your home, Desktop, Documents and the
   like), anything protected by macOS, files in iCloud that are not on this Mac, the app itself. The card says why
 - Try it safely first: `oh-my-bubbles --dry-run` shows both dialogs and writes what it would do to the log, nothing
@@ -216,8 +218,8 @@ scan or a removal. On a big disk the first search takes a while; later ones are 
 The Trash frees no space until it is emptied. Settings (Cmd-,) -> Removed items shows everything you removed with
 the app, newest first:
 
-- Its name, where it was, its size, when, and where it is now: in the Trash, put back, deleted for good, gone from
-  the Trash
+- Its name, where it was, its size, when, and where it is now: in the Trash, put back, deleted for good, partly
+  deleted, gone from the Trash
 - "Put back" returns one item to its place, "Show in Finder" shows it
 - At the bottom: how much the Trash holds and two buttons. "Delete these from the Trash for good..." deletes only the
   items of this list. "Empty the whole Trash..." deletes everything in the Trash, also what other apps put there.

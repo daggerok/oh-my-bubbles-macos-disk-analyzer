@@ -50,6 +50,10 @@ public struct RemovalOutcome: Sendable, Equatable {
     public var trash: String?
     /// nil when it went fine
     public var error: String?
+    /// Deleting for good stopped halfway: a part is gone (`size` says how much), the rest is still at `path`
+    public var partial = false
+    /// The files are as the fields above say, but the removal log does not know about it
+    public var logError: String?
 }
 
 /// Moves things to the Trash under their full original path, or deletes them for good. Every path is checked again
@@ -128,21 +132,39 @@ public struct Remover: Sendable {
                     record.trash = target
                     if !dryRun { outcome.error = move(item.path, to: target, below: folder, created: &record.createdFolders) }
                 } else if !dryRun {
-                    do { try FileManager.default.removeItem(atPath: item.path) } catch {
-                        outcome.error = (error as NSError).localizedFailureReason ?? error.localizedDescription
-                    }
+                    deleteForGood(item.path, &outcome)
+                    record.size = outcome.size
+                    if outcome.partial { record.partial = true }
                 }
             }
-            if outcome.error == nil { records.append(record) }
+            if outcome.error == nil || outcome.partial { records.append(record) }
             outcomes.append(outcome)
         }
+        write(records, for: &outcomes)
+        return outcomes
+    }
+
+    /// The system deletes a folder file by file, so an error can come when a part is already gone
+    private func deleteForGood(_ path: String, _ outcome: inout RemovalOutcome) {
+        let before = FreedSpaceMeter.contents(of: path)
+        do { try FileManager.default.removeItem(atPath: path) } catch {
+            // gone all the same: that is what was asked for
+            guard RemovalLog.exists(path) else { return }
+            outcome.error = (error as NSError).localizedFailureReason ?? error.localizedDescription
+            let after = FreedSpaceMeter.contents(of: path)
+            guard after.entries < before.entries else { return }
+            outcome.partial = true
+            outcome.size = max(0, before.bytes - after.bytes)
+        }
+    }
+
+    /// Writes the log. A failure is told apart from what happened to the files: those stay as they are
+    private func write(_ records: [RemovalRecord], for outcomes: inout [RemovalOutcome]) {
         do { try log.append(records) } catch {
-            // without the log there is no undo: say so on every item that was moved
-            for index in outcomes.indices where outcomes[index].error == nil && !dryRun {
-                outcomes[index].error = tr("Removed, but the log could not be written: undo will not work")
+            for index in outcomes.indices where outcomes[index].error == nil || outcomes[index].partial {
+                outcomes[index].logError = tr("The removal log could not be written: Undo and Removed items will miss this")
             }
         }
-        return outcomes
     }
 
     private func move(_ path: String, to target: String, below folder: String, created: inout [String]) -> String? {
@@ -166,12 +188,16 @@ public struct Remover: Sendable {
         return nil
     }
 
-    public var canUndo: Bool { !log.lastUndoable().isEmpty }
+    public var canUndo: Bool { !dryRun && !lastUndoable().isEmpty }
+
+    /// Only what this remover can really put back: a window opened on one folder never offers the removals of others
+    private func lastUndoable() -> [RemovalRecord] { log.lastUndoable(inside: allowedRoot) }
 
     /// Puts the items of the last removal to the Trash back where they were
-    public func undoLast() -> [RemovalOutcome] { putBack(log.lastUndoable()) }
+    public func undoLast() -> [RemovalOutcome] { putBack(lastUndoable()) }
 
-    /// Puts these removed items back where they were; each gets its own outcome
+    /// Puts these removed items back where they were; each gets its own outcome. Only what really came back is
+    /// written to the log as undone: the rest stays in the list and can be tried again
     public func putBack(_ records: [RemovalRecord]) -> [RemovalOutcome] {
         var outcomes: [RemovalOutcome] = []
         var undone: [RemovalRecord] = []
@@ -185,7 +211,7 @@ public struct Remover: Sendable {
                     outcome.error = tr("Something else is at %@ now", record.original)
                 } else if lstat(trash, &status) != 0 {
                     outcome.error = tr("No longer in the Trash")
-                } else {
+                } else if !dryRun {
                     try? FileManager.default.createDirectory(
                         atPath: ProtectionPolicy.parent(of: record.original), withIntermediateDirectories: true)
                     if renamex_np(trash, record.original, UInt32(RENAME_EXCL)) != 0 {
@@ -198,13 +224,15 @@ public struct Remover: Sendable {
             } else {
                 outcome.error = tr("Deleted permanently")
             }
-            var entry = record
-            entry.kind = .undone
-            entry.date = Date()
-            undone.append(entry)
+            if outcome.error == nil, !dryRun {
+                var entry = record
+                entry.kind = .undone
+                entry.date = Date()
+                undone.append(entry)
+            }
             outcomes.append(outcome)
         }
-        try? log.append(undone)
+        write(undone, for: &outcomes)
         return outcomes
     }
 

@@ -22,9 +22,9 @@ extension AppState {
 
     var removedInTrash: [RemovedItem] { removedItems.filter { $0.place == .inTrash } }
 
-    /// Finder with the item selected: in the Trash while it is there, at its own place after it was put back
+    /// Finder with the item selected: in the Trash while it is there, at its own place after it was put back or deleted only in part
     func reveal(_ item: RemovedItem) {
-        let path = item.place == .inTrash ? item.record.trash : item.place == .putBack ? item.record.original : nil
+        let path = item.place == .inTrash ? item.record.trash : [.putBack, .partlyDeleted].contains(item.place) ? item.record.original : nil
         guard let path else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
     }
@@ -33,7 +33,12 @@ extension AppState {
         let remover = remover
         Task {
             let outcomes = await Task.detached { remover.putBack([item.record]) }.value
-            removedNote = outcomes.first?.error.map { tr("%@: %@", item.name, $0) } ?? tr("Put back \"%@\"", item.name)
+            let failure = outcomes.first?.error.map { tr("%@: %@", item.name, $0) }
+            if remover.dryRun {
+                removedNote = failure ?? tr("Dry run: \"%@\" would be put back, nothing was touched", item.name)
+                return
+            }
+            removedNote = failure ?? outcomes.first?.logError ?? tr("Put back \"%@\"", item.name)
             canUndo = remover.canUndo
             rescanFolders(outcomes.filter { $0.error == nil }.compactMap { treePath(of: ProtectionPolicy.parent(of: $0.path)) })
             loadRemovedItems()

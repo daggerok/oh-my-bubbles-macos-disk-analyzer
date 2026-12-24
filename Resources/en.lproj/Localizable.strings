@@ -202,10 +202,12 @@
 "Dry run: %@ would be moved to the Trash (%@), nothing was touched" = "Dry run: %@ would be moved to the Trash (%@), nothing was touched";
 "Dry run: %@ would be deleted permanently (%@), nothing was touched" = "Dry run: %@ would be deleted permanently (%@), nothing was touched";
 "Written to removals.jsonl in %@" = "Written to removals.jsonl in %@";
+"Partly deleted %@ (about %@), the rest is still at its place" = "Partly deleted %@ (about %@), the rest is still at its place";
 "Moved %@ to the Trash · %@ will be freed when you empty it" = "Moved %@ to the Trash · %@ will be freed when you empty it";
 "Now at %@" = "Now at %@";
 "Deleted %@ · %@ freed" = "Deleted %@ · %@ freed";
 "Nothing was put back" = "Nothing was put back";
+"Dry run: \"%@\" would be put back, nothing was touched" = "Dry run: \"%@\" would be put back, nothing was touched";
 "Put back \"%@\"" = "Put back \"%@\"";
 "Put back %lld items|one" = "Put back %lld item";
 "Put back %lld items|other" = "Put back %lld items";
@@ -227,7 +229,7 @@
 "No Trash for this volume" = "No Trash for this volume";
 "Already in the Trash at %@: empty the Trash or move it first" = "Already in the Trash at %@: empty the Trash or move it first";
 "The Trash is on another volume" = "The Trash is on another volume";
-"Removed, but the log could not be written: undo will not work" = "Removed, but the log could not be written: undo will not work";
+"The removal log could not be written: Undo and Removed items will miss this" = "The removal log could not be written: Undo and Removed items will miss this";
 "Cannot create %@: %@" = "Cannot create %@: %@";
 "Outside %@" = "Outside %@";
 "Something else is at %@ now" = "Something else is at %@ now";
@@ -503,6 +505,7 @@
 "Yes, I want to delete" = "Yes, I want to delete";
 "Yes, I want to empty it" = "Yes, I want to empty it";
 "deleted for good" = "deleted for good";
+"partly deleted, the rest is at its place" = "partly deleted, the rest is at its place";
 "gone from the Trash" = "gone from the Trash";
 "in the Trash" = "in the Trash";
 "put back" = "put back";
