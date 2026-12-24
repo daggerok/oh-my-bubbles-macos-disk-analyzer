@@ -174,6 +174,8 @@ scan or a removal. On a big disk the first search takes a while; later ones are 
 - Pick which copy stays: the newest, the oldest, the one with the shortest path, or click the circle of a copy
 - "Select the others" puts the rest into the normal selection; Remove asks twice as always. Protected places are
   never offered
+- The copy that stays is taken out of the selection. A copy is not removed when it, or the copy that stays for it,
+  changed or disappeared after the search: scan again and select it again
 - "Merge into clones" keeps every copy where it is and lets them share one piece of the disk (APFS clones): the
   content is compared byte by byte first, nothing is removed
 - Copies that are hard links or clones of each other "already share their space, removing them frees nothing" and

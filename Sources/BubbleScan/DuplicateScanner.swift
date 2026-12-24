@@ -243,11 +243,21 @@ public enum DuplicateScanner {
             var byStorage: [UInt64: String] = [:]
             for file in group { if let entry = known.entry(for: file), let full = entry.full { byStorage[entry.storage] = full } }
             for same in DuplicateFinder.refine(group, by: { file in known.entry(for: file).flatMap { $0.full ?? byStorage[$0.storage] } }) {
-                groups.append(DuplicateGroup(files: same.map { file in
+                // The storage in the cache may be old: a file gets another number when it is cloned or loses its last
+                // clone, and neither changes its id, size or time. It is asked again for what is going to be shown
+                let current = same.compactMap { file -> DuplicateFile? in
+                    guard var entry = known.entry(for: file),
+                        let storage = FileHasher.storage(path: PathDisplay.join(root, file.path), size: file.logical)
+                    else { return nil }
+                    if entry.storage != storage {
+                        entry.storage = storage
+                        known.set(entry, for: file)
+                    }
                     var file = file
-                    file.storage = known.entry(for: file)?.storage ?? 0
+                    file.storage = storage
                     return file
-                }))
+                }
+                if current.count > 1 { groups.append(DuplicateGroup(files: current)) }
             }
         }
         known.keep(only: all)

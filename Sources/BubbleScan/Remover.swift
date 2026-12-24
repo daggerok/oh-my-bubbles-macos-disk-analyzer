@@ -2,6 +2,28 @@ import BubbleCore
 import Darwin
 import Foundation
 
+/// A file as the duplicate search saw it. An edit in place keeps the file id, but not the size and the time
+public struct FileStamp: Sendable, Equatable {
+    public var path: String
+    /// Bytes of content
+    public var size: Int64
+    /// Seconds, clamped the way the scan keeps them
+    public var mtime: UInt32
+
+    public init(path: String, size: Int64, mtime: UInt32) {
+        self.path = path
+        self.size = size
+        self.mtime = mtime
+    }
+
+    /// False also when the file is gone
+    public var isCurrent: Bool {
+        var status = stat()
+        guard lstat(path, &status) == 0, status.st_mode & S_IFMT == S_IFREG else { return false }
+        return Int64(status.st_size) == size && UInt32(clamping: status.st_mtimespec.tv_sec) == mtime
+    }
+}
+
 /// One thing to remove: where it is, and what the scan knew about it
 public struct RemovalItem: Sendable, Equatable {
     /// Full path the way the user knows it (/Users/me/Downloads/old)
@@ -10,12 +32,15 @@ public struct RemovalItem: Sendable, Equatable {
     public var fileID: UInt64
     public var size: Int64
     public var flags: NodeFlags
+    /// Removed as a duplicate: the copies that go and the ones that stay for them must still be what the search saw
+    public var unchanged: [FileStamp]
 
-    public init(path: String, fileID: UInt64 = 0, size: Int64 = 0, flags: NodeFlags = []) {
+    public init(path: String, fileID: UInt64 = 0, size: Int64 = 0, flags: NodeFlags = [], unchanged: [FileStamp] = []) {
         self.path = path
         self.fileID = fileID
         self.size = size
         self.flags = flags
+        self.unchanged = unchanged
     }
 }
 
@@ -74,6 +99,7 @@ public struct Remover: Sendable {
         var status = stat()
         guard lstat(path, &status) == 0 else { return tr("No longer there") }
         if item.fileID != 0, UInt64(status.st_ino) != item.fileID { return tr("Changed since the scan: scan again first") }
+        if let changed = item.unchanged.first(where: { !$0.isCurrent }) { return tr("Changed since the duplicate search: %@", changed.path) }
         if access(ProtectionPolicy.parent(of: path), W_OK) != 0 { return tr("Needs administrator rights") }
         guard mode == .trash else { return nil }
         guard let target = trashTarget(for: path), let folder = trashFolder(for: path) else { return tr("No Trash for this volume") }

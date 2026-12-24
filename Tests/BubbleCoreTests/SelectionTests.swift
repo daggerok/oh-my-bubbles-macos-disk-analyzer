@@ -207,4 +207,58 @@ private typealias Info = SelectionRules.Info
         #expect(FocusMove.next(from: 4, in: circles, .right) == nil)
         #expect(FocusMove.next(from: 0, in: [circles[0]], .left) == nil)
     }
+
+    // MARK: duplicates
+
+    private func twin(_ path: [String], _ id: UInt64) -> DuplicateFile { DuplicateFile(path: path, fileID: id, logical: 5 * MB, mtime: 100) }
+
+    private func select(_ files: [DuplicateFile], keeping kept: DuplicateFile, in rules: inout SelectionRules) {
+        rules.pick(files.filter { $0 != kept }.map { ($0, Info(size: 5 * MB, fileID: $0.fileID)) }, keeping: kept, info: Info(size: 5 * MB))
+    }
+
+    @Test func oneCopyStaysWhenTheKeptOneIsChangedAndTheOthersAreSelectedAgain() {
+        let files = [twin(["x", "a"], 1), twin(["y", "b"], 2), twin(["z", "c"], 3)]
+        for first in files {
+            for second in files {
+                var rules = SelectionRules()
+                select(files, keeping: first, in: &rules)
+                select(files, keeping: second, in: &rules)
+                #expect(files.filter { !rules.isIncluded($0.path) } == [second])
+                #expect(rules.total == 10 * MB)
+                #expect(Set(rules.copies.values.map(\.kept.fileID)) == [second.fileID])
+            }
+        }
+    }
+
+    @Test func theKeptCopyLeavesASelectedFolder() {
+        let files = [twin(["x", "a"], 1), twin(["y", "b"], 2)]
+        var rules = SelectionRules()
+        rules.set(["x"], included: true, info: Info(size: 20 * MB))
+        select(files, keeping: files[0], in: &rules)
+        #expect(rules.state(of: ["x"]) == .partial)
+        #expect(rules.plan { $0 == ["x"] ? ["a", "other"] : [] } == [["x", "other"], ["y", "b"]])
+        #expect(rules.mustBeUnchanged(toRemove: ["x", "other"]).isEmpty)
+    }
+
+    @Test func aPickedCopyRemembersWhatTheSearchSaw() {
+        let files = [twin(["x", "a"], 1), twin(["y", "b"], 2), twin(["y", "c"], 3)]
+        var rules = SelectionRules()
+        select(files, keeping: files[0], in: &rules)
+        #expect(rules.mustBeUnchanged(toRemove: ["y", "b"]) == [files[1], files[0]])
+        // both children are in, so the folder takes over: it still answers for them, also after a rescan
+        rules.tidy(childCount: { $0 == ["y"] ? 2 : nil }, info: { _ in Info(size: 10 * MB) })
+        #expect(rules.rules.keys.sorted { $0.count < $1.count } == [["y"]])
+        rules.refresh { _ in Info(size: 11 * MB) }
+        #expect(rules.mustBeUnchanged(toRemove: ["y"]) == [files[1], files[0], files[2]])
+        // the copy that stays was selected by hand as well: the user wants all of them gone
+        var all = rules
+        all.set(["x", "a"], included: true, info: Info(size: 5 * MB))
+        #expect(all.mustBeUnchanged(toRemove: ["y"]) == [files[1], files[2]])
+        // taken out by hand and put back: an ordinary pick
+        rules.set(["y", "b"], included: false, info: Info(size: 5 * MB))
+        rules.set(["y", "b"], included: true, info: Info(size: 5 * MB))
+        #expect(rules.mustBeUnchanged(toRemove: ["y", "b"]).isEmpty)
+        rules.clear()
+        #expect(rules.copies.isEmpty)
+    }
 }

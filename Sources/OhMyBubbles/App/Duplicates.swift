@@ -94,20 +94,27 @@ extension AppState {
 
     func shownPath(_ file: DuplicateFile) -> String { shortPath(PathDisplay.join(rootPath, file.path)) }
 
-    /// Everything but the copy that stays goes into the normal selection. Protected places are never offered
+    /// Everything but the copy that stays goes into the normal selection, the copy that stays goes out of it.
+    /// Protected places are never offered
     func selectOthers(of group: DuplicateGroup) {
-        var skipped = 0
-        for file in group.others(keepRule, picked: pickedKeepers[group.id]) {
-            let item = readTree { tree -> LevelItem? in
+        guard let kept = keeper(of: group) else { return }
+        func known(_ file: DuplicateFile) -> LevelItem? {
+            readTree { tree -> LevelItem? in
                 let found = tree.resolve(file.path)
                 return found.matched == file.path.count ? tree.item(found.node) : nil
             } ?? nil
-            guard let item, !remover.policy.verdict(path: fullPath(file), flags: item.flags).isBlocked else {
+        }
+        func info(_ item: LevelItem) -> SelectionRules.Info { .init(size: item.size, fileID: item.id, flags: item.flags) }
+        var others: [(file: DuplicateFile, info: SelectionRules.Info)] = []
+        var skipped = 0
+        for file in group.others(keepRule, picked: pickedKeepers[group.id]) {
+            guard let item = known(file), !remover.policy.verdict(path: fullPath(file), flags: item.flags).isBlocked else {
                 skipped += 1
                 continue
             }
-            selection.set(file.path, included: true, info: .init(size: item.size, fileID: item.id, flags: item.flags))
+            others.append((file, info(item)))
         }
+        selection.pick(others, keeping: kept, info: known(kept).map(info) ?? .init(size: 0, fileID: kept.fileID))
         selectionChanged()
         if skipped > 0 { show(Toast(lines: [trn("%lld copies are protected or gone and were left out", skipped)])) }
     }

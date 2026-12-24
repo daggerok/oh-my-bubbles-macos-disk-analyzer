@@ -26,6 +26,15 @@ public struct SelectionRules: Sendable, Equatable {
     /// Kept in normal form: every rule says the opposite of what its path would inherit
     public private(set) var rules: [[String]: Rule] = [:]
 
+    /// A file picked because it has a twin: what the duplicate search saw of it and of the copy that stays
+    public struct Copy: Sendable, Equatable {
+        public var file: DuplicateFile
+        public var kept: DuplicateFile
+    }
+
+    /// The picks made by "Select the others", by path. They outlive a folder taking over the rules of its children
+    public private(set) var copies: [[String]: Copy] = [:]
+
     public init() {}
 
     public var isEmpty: Bool { rules.isEmpty }
@@ -55,6 +64,7 @@ public struct SelectionRules: Sendable, Equatable {
         guard !path.isEmpty else { return }
         for key in rules.keys where key.count > path.count && key.starts(with: path) { rules[key] = nil }
         rules[path] = nil
+        if !included { copies = copies.filter { !$0.key.starts(with: path) } }
         if isIncluded(Array(path.dropLast())) != included { rules[path] = Rule(included: included, info: info) }
     }
 
@@ -63,7 +73,31 @@ public struct SelectionRules: Sendable, Equatable {
         set(path, included: state(of: path) != .selected, info: info)
     }
 
-    public mutating func clear() { rules = [:] }
+    public mutating func clear() {
+        rules = [:]
+        copies = [:]
+    }
+
+    /// "Select the others": the copy that stays goes out first (an earlier pick or its folder may have it in), then
+    /// the other copies go in
+    public mutating func pick(_ others: [(file: DuplicateFile, info: Info)], keeping kept: DuplicateFile, info: Info) {
+        set(kept.path, included: false, info: info)
+        for (file, info) in others where file.path != kept.path {
+            set(file.path, included: true, info: info)
+            copies[file.path] = Copy(file: file, kept: kept)
+        }
+    }
+
+    /// Files that must still be what the duplicate search saw when `path` is removed: the picked copies at or below
+    /// it, and the copies that stay for them. A copy that stays and was selected by hand later is not asked for
+    public func mustBeUnchanged(toRemove path: [String]) -> [DuplicateFile] {
+        var result: [DuplicateFile] = []
+        for (key, copy) in copies.sorted(by: { $0.key.lexicographicallyPrecedes($1.key) }) where key.starts(with: path) && isIncluded(key) {
+            result.append(copy.file)
+            if !isIncluded(copy.kept.path), !result.contains(copy.kept) { result.append(copy.kept) }
+        }
+        return result
+    }
 
     /// When every child of a folder carries the same rule, the folder takes it over: checking the children one by
     /// one ends with the folder selected. `childCount` is nil when the number of children is not known
@@ -114,6 +148,8 @@ public struct SelectionRules: Sendable, Equatable {
                 for below in rules.keys where below.starts(with: key) { rules[below] = nil }
             }
         }
+        // what the search saw stays as it was: a copy that changed since then must be noticed at the removal
+        copies = copies.filter { isIncluded($0.key) && lookup($0.key) != nil }
     }
 
     /// The exact list to remove. A fully selected item goes whole; a partly selected folder stays and gives its
