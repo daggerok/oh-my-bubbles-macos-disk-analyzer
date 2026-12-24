@@ -137,7 +137,13 @@ extension AppState {
                     return Info(size: item.size, fileID: item.id, flags: item.flags)
                 } ?? nil
             }
-            return RemovalItem(path: friendly, fileID: info?.fileID ?? 0, size: info?.size ?? 0, flags: info?.flags.subtracting(.package) ?? [])
+            let unchanged = rules.mustBeUnchanged(toRemove: path).map { file in
+                FileStamp(
+                    path: PathDisplay.friendly(PathDisplay.join(rootPath, file.path), firmlinks: firmlinks), size: file.logical, mtime: file.mtime)
+            }
+            return RemovalItem(
+                path: friendly, fileID: info?.fileID ?? 0, size: info?.size ?? 0, flags: info?.flags.subtracting(.package) ?? [],
+                unchanged: unchanged)
         }
         showsReview = false
         requestRemoval(items, fromSelection: true)

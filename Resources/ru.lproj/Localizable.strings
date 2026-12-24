@@ -230,6 +230,7 @@
 "Outside %@: never removed in this mode" = "Вне %@: в этом режиме не удаляется";
 "No longer there" = "Его уже нет";
 "Changed since the scan: scan again first" = "Изменилось после сканирования: сначала просканируйте заново";
+"Changed since the duplicate search: %@" = "Изменилось после поиска дубликатов: %@";
 "Needs administrator rights" = "Нужны права администратора";
 "No Trash for this volume" = "Для этого тома нет Корзины";
 "Already in the Trash at %@: empty the Trash or move it first" = "Уже в Корзине в %@: очистите Корзину или сначала переместите это";

@@ -321,4 +321,79 @@ import Testing
         #expect(try Data(contentsOf: fixture.url("b/middle.bin")) == other)
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.path + "/b").count == 5)
     }
+
+    @Test func mergedClonesAreNotOfferedAgainFromTheCache() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        func scanned(_ path: String) throws -> DuplicateFile {
+            var info = stat()
+            try #require(lstat(fixture.path + "/" + path, &info) == 0)
+            return DuplicateFile(
+                path: path.split(separator: "/").map(String.init), fileID: UInt64(info.st_ino), logical: Int64(info.st_size),
+                mtime: UInt32(info.st_mtimespec.tv_sec))
+        }
+        func search(_ cache: HashCache) throws -> (groups: [DuplicateGroup], cache: HashCache) {
+            let files = try ["a/photo.bin", "b/copy.bin"].map(scanned)
+            return try #require(DuplicateScanner.run(root: fixture.path, candidates: [files], cache: cache, cancelled: Locked(false)) { _ in })
+        }
+        let first = try fixture.write("a/photo.bin", bytes: 2 << 20)
+        try fixture.folder("b")
+        try Data(contentsOf: first).write(to: fixture.url("b/copy.bin"))
+        let before = try search(HashCache())
+        #expect(before.groups.map(\.reclaimable) == [2 << 20])
+        try CloneMerger.replace(copy: fixture.path + "/b/copy.bin", withCloneOf: fixture.path + "/a/photo.bin")
+        let after = try search(before.cache)
+        #expect(after.groups.map(\.reclaimable) == [0])
+        #expect(after.groups.map(\.alreadyShared) == [true])
+        // the cache learned the new number too
+        let kept = try scanned("a/photo.bin")
+        #expect(after.cache.entry(for: kept)?.storage == FileHasher.storage(path: fixture.path + "/a/photo.bin", size: kept.logical))
+        // a copy that is gone by the end of the search leaves no group of one
+        let files = try ["a/photo.bin", "b/copy.bin"].map(scanned)
+        try FileManager.default.removeItem(atPath: fixture.path + "/b/copy.bin")
+        let gone = try #require(DuplicateScanner.run(root: fixture.path, candidates: [files], cache: after.cache, cancelled: Locked(false)) { _ in })
+        #expect(gone.groups.isEmpty)
+    }
+
+    @Test func aDuplicateIsRemovedOnlyWhileItAndTheKeptCopyAreWhatTheSearchSaw() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let remover = remover(fixture)
+        let copy = fixture.path + "/data/copy.bin"
+        let kept = fixture.path + "/data/kept.bin"
+        func stamp(_ path: String) -> FileStamp {
+            var info = stat()
+            lstat(path, &info)
+            return FileStamp(path: path, size: Int64(info.st_size), mtime: UInt32(info.st_mtimespec.tv_sec))
+        }
+        func edit(_ path: String, seconds: Int) throws {
+            // an edit in place that keeps the size and the file id, some time later
+            let id = inode(path)
+            let handle = try FileHandle(forWritingTo: URL(filePath: path))
+            try handle.write(contentsOf: Data([1, 2, 3]))
+            try handle.close()
+            var times = [timeval(tv_sec: seconds, tv_usec: 0), timeval(tv_sec: seconds, tv_usec: 0)]
+            #expect(utimes(path, &times) == 0)
+            #expect(inode(path) == id)
+        }
+        for mode in [RemovalMode.trash, .permanent] {
+            // the copy itself, the copy that stays, and the copy that stays being gone
+            for (index, spoil) in [{ try edit(copy, seconds: 2_000_000_000) }, { try edit(kept, seconds: 2_000_000_000) }, { try FileManager.default.removeItem(atPath: kept) }].enumerated() {
+                try fixture.write("data/copy.bin", bytes: 4096)
+                try fixture.write("data/kept.bin", bytes: 4096)
+                let item = RemovalItem(path: copy, fileID: inode(copy), size: 4096, unchanged: [stamp(copy), stamp(kept)])
+                #expect(remover.refusal(for: item, mode: mode) == nil)
+                try spoil()
+                #expect(remover.remove([item], mode: mode)[0].error == "Changed since the duplicate search: \(index == 0 ? copy : kept)")
+                #expect(exists(copy))
+            }
+            // nothing changed: it goes, the other one stays
+            try fixture.write("data/copy.bin", bytes: 4096)
+            try fixture.write("data/kept.bin", bytes: 4096)
+            let item = RemovalItem(path: copy, fileID: inode(copy), size: 4096, unchanged: [stamp(copy), stamp(kept)])
+            #expect(remover.remove([item], mode: mode)[0].error == nil)
+            #expect(!exists(copy))
+            #expect(exists(kept))
+        }
+    }
 }

@@ -222,6 +222,7 @@
 "Outside %@: never removed in this mode" = "Outside %@: never removed in this mode";
 "No longer there" = "No longer there";
 "Changed since the scan: scan again first" = "Changed since the scan: scan again first";
+"Changed since the duplicate search: %@" = "Changed since the duplicate search: %@";
 "Needs administrator rights" = "Needs administrator rights";
 "No Trash for this volume" = "No Trash for this volume";
 "Already in the Trash at %@: empty the Trash or move it first" = "Already in the Trash at %@: empty the Trash or move it first";
