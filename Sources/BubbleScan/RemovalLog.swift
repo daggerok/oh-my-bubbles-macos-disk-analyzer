@@ -78,6 +78,14 @@ public struct RemovalLog: Sendable {
         return all.filter { $0.batch == last.batch && $0.kind == .removed && !settled.contains($0.key) }
     }
 
+    /// Every removed thing with whether it came back. Item by item: putting one back says nothing about the others
+    /// removed with it
+    public func removals() -> [(path: String, undone: Bool)] {
+        let all = records()
+        let undone = Set(all.filter { $0.kind == .undone }.map(\.key))
+        return all.filter { $0.kind == .removed }.map { ($0.original, undone.contains($0.key)) }
+    }
+
     /// Everything the app ever removed, newest first, with where each thing is now. `exists` looks at a path
     public func removedItems(exists: (String) -> Bool = RemovalLog.exists) -> [RemovedItem] {
         let all = records()

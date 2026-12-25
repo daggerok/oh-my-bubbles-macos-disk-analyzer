@@ -218,6 +218,15 @@ struct SuggestionRuleTests {
         #expect(Set(found(disk).keys) == ["Downloads/tool.pkg"])
     }
 
+    @Test("an edit deep inside keeps the project fresh, a new file in a build folder does not")
+    func deepEdit() {
+        let disk = home([.new("code", [
+            .old("live", [.old("node_modules", [.data(50)]), .old("src", [.old("deep", [.data(1, fresh)])])]),
+            .old("dead", [.old("node_modules", [.data(50, fresh)]), .old("src", [.old("deep", [.data(1)])])]),
+        ])])
+        #expect(Set(found(disk).keys) == ["code/dead/node_modules"])
+    }
+
     @Test("leftover browser copies, unless the browser runs")
     func clones() {
         let disk = tree([

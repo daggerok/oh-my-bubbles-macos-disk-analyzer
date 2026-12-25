@@ -44,3 +44,12 @@ struct LaunchTargetTests {
         #expect(ByteFormat.percent(3) == "100%")
     }
 }
+
+@Suite struct RealPathTests {
+    @Test("a system link like /tmp gives the folder the scan can open")
+    func systemLinks() {
+        #expect(LaunchTarget.realPath("/tmp") == "/private/tmp")
+        #expect(LaunchTarget.realPath("/var") == "/private/var")
+        #expect(LaunchTarget.realPath("/nowhere/at/all") == "/nowhere/at/all")
+    }
+}

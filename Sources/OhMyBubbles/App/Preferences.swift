@@ -272,22 +272,20 @@ struct LaunchOptions {
                 guard files.fileExists(atPath: path, isDirectory: &folder) else { return nil }
                 return folder.boolValue ? .folder : .file
             }
-            // a link shows what it points to, under its real path
-            func real(_ path: String) -> String { URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false) }
             switch target {
             case .folder(let path):
-                options.root = absolute(real(path))
+                options.root = absolute(path)
                 options.startsAtRoot = true
-            case .file(let path): options.rootFile = absolute(real(path))
+            case .file(let path): options.rootFile = absolute(path)
             case .invalid(let text): options.badArgument = text
             }
         }
         return options
     }
 
-    /// Only paths the user passes resolve from the current folder
+    /// Only paths the user passes resolve from the current folder. A link shows what it points to, under its real path
     private static func absolute(_ given: String) -> String {
         let path = URL(filePath: given).standardizedFileURL.path(percentEncoded: false)
-        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        return LaunchTarget.realPath(path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path)
     }
 }

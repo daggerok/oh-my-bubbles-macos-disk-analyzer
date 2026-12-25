@@ -8,6 +8,9 @@ set -eu
 
 REPO="daggerok/oh-my-bubbles-macos-disk-analyzer"
 NAME="Oh my Bubbles.app"
+# the certificate every release is signed with (README, "The release certificate"): a public fingerprint. An app
+# signed by anything else, ad-hoc included, is not installed
+REQUIREMENT='identifier "io.github.daggerok.ohmybubbles" and certificate leaf = H"985bcedb1684c5fcfd9e663dc273450c7f6ffcd8"'
 
 fail() {
   echo "install.sh: $1" >&2
@@ -62,6 +65,8 @@ main() {
   ID="$(plutil -extract CFBundleIdentifier raw "$WORK/unpacked/$NAME/Contents/Info.plist")"
   [ "$ID" = "io.github.daggerok.ohmybubbles" ] || fail "the download is another app ($ID)"
   codesign --verify --deep --strict "$WORK/unpacked/$NAME" || fail "the signature of the download is broken, nothing was installed"
+  codesign --verify -R="$REQUIREMENT" "$WORK/unpacked/$NAME" ||
+    fail "the download is not signed with the release certificate of Oh my Bubbles, nothing was installed"
 
   mkdir -p "$APP_DIR" "$BIN_DIR"
   rm -rf "${INSTALLED:?}"

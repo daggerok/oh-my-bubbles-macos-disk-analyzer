@@ -49,6 +49,9 @@ import Testing
         #expect(remover.purge([a.record]).map(\.error) == [nil])
         #expect(!exists(fixture.path + "/trash" + path("a.bin")))
 
+        // only the item that came back counts as taken back, not the others removed with it
+        #expect(remover.log.removals().filter(\.undone).map(\.path) == [path("b.bin")])
+
         list = remover.log.removedItems()
         #expect(list.map(\.name) == ["e.bin", "d.bin", "c.bin", "b.bin", "a.bin"])
         #expect(list.map(\.place) == [.inTrash, .deleted, .gone, .putBack, .deleted])

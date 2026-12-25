@@ -52,10 +52,7 @@ extension AppState {
         Task {
             let rows = await Task.detached { () -> [SuggestionRow] in
                 var context = base
-                let records = log.records()
-                let undone = Set(records.filter { $0.kind == .undone }.map(\.batch))
-                context.usual = SuggestionFinder.usualNames(
-                    removed: records.filter { $0.kind == .removed }.map { ($0.original, undone.contains($0.batch)) }, forgotten: forgotten)
+                context.usual = SuggestionFinder.usualNames(removed: log.removals(), forgotten: forgotten)
                 return SuggestionFinder.find(in: tree, context: context).map { suggestion in
                     let item = tree.item(suggestion.node)
                     let full = PathDisplay.friendly(PathDisplay.join(root, suggestion.path), firmlinks: firmlinks)
