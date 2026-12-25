@@ -209,6 +209,15 @@ struct SuggestionRuleTests {
         #expect(all.allSatisfy { $0.tier == .checkFirst })
     }
 
+    @Test("a file dated past 2106 counts as fresh and does not crash")
+    func farDate() {
+        let disk = home([
+            .new("Downloads", [.file("Docker.dmg", 900 * MB, .max), .file("tool.pkg", 30 * MB, stale)]),
+            .new("code", [.old("app", [.old("node_modules", [.data(50)]), .file("from-the-future", MB, .max)])]),
+        ])
+        #expect(Set(found(disk).keys) == ["Downloads/tool.pkg"])
+    }
+
     @Test("leftover browser copies, unless the browser runs")
     func clones() {
         let disk = tree([

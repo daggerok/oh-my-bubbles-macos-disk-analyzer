@@ -77,9 +77,13 @@ public enum SuggestionFinder {
         func folders(of parent: UInt32) -> [UInt32] {
             tree.children(of: parent).filter { tree.flags(of: $0).contains(.directory) && !tree.flags(of: $0).contains(.aggregate) }
         }
+        // in Int64: a file dated past 2106 carries the largest UInt32, and adding to it would trap
+        func untouched(since time: UInt32) -> Bool {
+            time > 0 && Int64(time) + Int64(context.staleSeconds) < Int64(context.now)
+        }
+
         func old(_ target: UInt32) -> Bool {
-            let time = tree.mtime[Int(target)]
-            return time > 0 && time + context.staleSeconds < context.now
+            untouched(since: tree.mtime[Int(target)])
         }
 
         // fixed places of the home folder
@@ -176,7 +180,7 @@ public enum SuggestionFinder {
             // the project is as fresh as the newest thing in it that is not a build folder
             var newest: UInt32 = 0
             for child in children where !buildNames.contains(tree.name(of: child)) { newest = max(newest, tree.mtime[Int(child)]) }
-            let stale = newest > 0 && newest + context.staleSeconds < context.now
+            let stale = untouched(since: newest)
             for child in children where !tree.flags(of: child).contains(.aggregate) {
                 let name = tree.name(of: child)
                 let isFolder = tree.flags(of: child).contains(.directory)
