@@ -65,6 +65,20 @@ private func found(_ tree: FileTree, _ context: SuggestionContext = context()) -
 
 @Suite("Suggestion rules")
 struct SuggestionRuleTests {
+    @Test("of Jan only the models are offered, never the chats next to them")
+    func janModels() {
+        let disk = home([
+            .old("Library", [.old("Application Support", [.old("Jan", [.old("data", [
+                .old("llamacpp", [.old("models", [.data(300)]), .old("backends", [.data(200)])]),
+                .old("mlx", [.old("models", [.data(300)])]),
+                .old("threads", [.data(200)]), .old("assistants", [.data(200)]),
+            ])])])]),
+            .old("jan", [.old("threads", [.data(300)])]),
+        ])
+        let models = found(disk).filter { $0.value == .aiModels }.keys.sorted()
+        #expect(models == ["Library/Application Support/Jan/data/llamacpp/models", "Library/Application Support/Jan/data/mlx/models"])
+    }
+
     @Test("build folders are offered only in projects nobody touched for a month")
     func projects() {
         let disk = home([

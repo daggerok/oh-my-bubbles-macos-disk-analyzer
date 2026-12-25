@@ -77,11 +77,9 @@ public struct TreeBuilder: Sendable {
         for entry in batch.entries {
             let nameRange = Int(entry.nameStart)..<Int(entry.nameStart) + Int(entry.nameLength)
             if entry.kind == .directory {
-                var flags: NodeFlags = .directory
+                var flags = entry.stateFlags.union(.directory)
                 let otherVolume = entry.isMountPoint || (device != nil && entry.device != device)
                 if otherVolume { flags.insert(.mountPoint) }
-                if entry.isDataless { flags.insert(.dataless) }
-                if entry.isRestricted { flags.insert(.restricted) }
                 let node = tree.appendNode(parent: directory, name: batch.names[nameRange], flags: flags)
                 tree.fileID[Int(node)] = entry.fileID
                 tree.mtime[Int(node)] = entry.mtime
@@ -98,10 +96,7 @@ public struct TreeBuilder: Sendable {
             totalLogical += entry.logical
             totalItems += 1
             if isOwn {
-                if entry.kind == .symlink { flags.insert(.symlink) }
-                if entry.isSparse { flags.insert(.sparse) }
-                if entry.isDataless { flags.insert(.dataless) }
-                if entry.isRestricted { flags.insert(.restricted) }
+                flags.formUnion(entry.stateFlags)
                 let added = tree.appendNode(parent: directory, name: batch.names[nameRange], flags: flags)
                 let index = Int(added)
                 tree.size[index] = shown

@@ -69,6 +69,8 @@ public struct Remover: Sendable {
     public var allowedRoot: String?
     /// Log what would be done, touch nothing
     public var dryRun = false
+    /// The flags of a file on disk. Replaced only by tests: nobody can make a dataless file by hand
+    var fileFlags: @Sendable (stat) -> UInt32 = { $0.st_flags }
 
     public init(policy: ProtectionPolicy, log: RemovalLog, home: String) {
         self.policy = policy
@@ -103,6 +105,10 @@ public struct Remover: Sendable {
         var status = stat()
         guard lstat(path, &status) == 0 else { return tr("No longer there") }
         if item.fileID != 0, UInt64(status.st_ino) != item.fileID { return tr("Changed since the scan: scan again first") }
+        // the disk, not the scan, has the last word: a file can leave this Mac for iCloud after it was listed
+        let onDisk = fileFlags(status)
+        if onDisk & UInt32(SF_DATALESS) != 0 { return ProtectedKind.dataless.plain }
+        if onDisk & UInt32(SF_RESTRICTED) != 0 { return ProtectedKind.restricted.plain }
         if let changed = item.unchanged.first(where: { !$0.isCurrent }) { return tr("Changed since the duplicate search: %@", changed.path) }
         if access(ProtectionPolicy.parent(of: path), W_OK) != 0 { return tr("Needs administrator rights") }
         guard mode == .trash else { return nil }

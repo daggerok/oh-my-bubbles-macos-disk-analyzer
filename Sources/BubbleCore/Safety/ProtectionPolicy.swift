@@ -49,7 +49,10 @@ public struct ProtectionPolicy: Sendable {
     ]
     private static let dataHomes: [(String, ProtectedKind)] = [
         ("Library/Preferences", .preferences), ("Library/Application Support", .appData), ("Library/Containers", .appData),
-        ("Library/Group Containers", .appData), ("Library/Mobile Documents", .iCloudDrive),
+        ("Library/Group Containers", .appData),
+    ]
+    private static let cloudHomes: [(String, ProtectedKind)] = [
+        ("Library/Mobile Documents", .iCloudDrive), ("Library/CloudStorage", .cloudStorage),
     ]
     private static let containers: Set<String> = [
         "/Applications", "/Library", "/Users", "/Users/Shared", "/Volumes", "/opt", "/cores", "/usr/local",
@@ -98,6 +101,16 @@ public struct ProtectionPolicy: Sendable {
         }
         if !appPath.isEmpty, Self.isAt(path, appPath) || Self.isAt(appPath, path) {
             return .blocked(.appItself)
+        }
+        // Photos keeps a database of these files: taking one out behind its back breaks the library
+        if path.contains(".photoslibrary/") { return .blocked(.photosLibrary) }
+        // the place itself and each drive in it (all of iCloud Drive, all of Dropbox) stay; deeper things may go, but
+        // they go from the cloud too, and that is said before any other warning
+        if !home.isEmpty, home != "/" {
+            for (folder, kind) in Self.cloudHomes where Self.isAt(path, home + "/" + folder) {
+                let place = home + "/" + folder
+                return path == place || Self.parent(of: path) == place ? .blocked(kind) : .warning(kind.plain)
+            }
         }
 
         if name == "Docker.raw" { return .warning(tr("Docker.raw holds all Docker images and containers")) }

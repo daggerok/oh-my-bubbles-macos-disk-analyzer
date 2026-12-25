@@ -1043,11 +1043,9 @@ final class AppState {
                 _ = BulkDirectoryReader().read(path: real, into: &batch)
                 return batch.entries.compactMap { entry in
                     guard entry.kind != .directory, entry.allocated < threshold else { return nil }
-                    var flags: NodeFlags = []
-                    if entry.kind == .symlink { flags.insert(.symlink) }
+                    var flags = entry.stateFlags
                     if entry.linkCount > 1, entry.kind == .file { flags.insert(.hardLink) }
                     if entry.cloneRefCount > 1 { flags.insert(.clone) }
-                    if entry.isSparse { flags.insert(.sparse) }
                     return LevelItem(
                         id: entry.fileID, name: batch.name(of: entry), size: entry.allocated, logical: entry.logical,
                         mtime: entry.mtime, flags: flags)

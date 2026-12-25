@@ -7,6 +7,8 @@ public struct FreedSpace: Sendable, Equatable {
     private struct Group: Sendable, Equatable { var seen: UInt32; var total: UInt32; var bytes: Int64 }
 
     public private(set) var files = 0
+    /// Files and folders that are only in iCloud: they free nothing here and go from iCloud too
+    public private(set) var inCloud = 0
     /// Bytes on disk of everything fed in, shared or not
     public private(set) var onDisk: Int64 = 0
     private var plain: Int64 = 0
@@ -16,6 +18,7 @@ public struct FreedSpace: Sendable, Equatable {
     public init() {}
 
     public mutating func add(_ entry: RawEntry) {
+        if entry.isDataless { inCloud += 1 }
         guard entry.kind != .directory else { return }
         files += 1
         if entry.kind == .file, entry.linkCount > 1 {
