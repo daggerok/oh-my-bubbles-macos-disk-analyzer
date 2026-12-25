@@ -26,6 +26,17 @@ public struct RawEntry: Sendable {
     public var mtime: UInt32 = 0
 
     public init() {}
+
+    /// What the file system says about the entry itself. The protection policy depends on it, so every listing that
+    /// becomes bubbles takes the flags from here
+    public var stateFlags: NodeFlags {
+        var flags: NodeFlags = []
+        if kind == .symlink { flags.insert(.symlink) }
+        if isSparse, kind != .directory { flags.insert(.sparse) }
+        if isDataless { flags.insert(.dataless) }
+        if isRestricted { flags.insert(.restricted) }
+        return flags
+    }
 }
 
 /// The listing of one directory: entries plus one shared buffer of UTF-8 names (no String per file)

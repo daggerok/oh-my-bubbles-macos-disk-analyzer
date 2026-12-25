@@ -102,7 +102,9 @@ public enum SuggestionFinder {
             add(.dockerDisk, docker)
         }
         if let podman = node([".local", "share", "containers"]) { add(.podman, podman) }
-        for models in [[".cache", "huggingface"], [".ollama", "models"], ["Library", "Application Support", "Jan"], ["jan"]] {
+        // Jan keeps chats and assistants next to its models: only the model folders come back by a download
+        let jan = ["Library", "Application Support", "Jan", "data"]
+        for models in [[".cache", "huggingface"], [".ollama", "models"], jan + ["llamacpp", "models"], jan + ["mlx", "models"]] {
             if let target = node(models) { add(.aiModels, target) }
         }
         if let trash = node([".Trash"]) { add(.trash, trash, min: 1 << 20) }

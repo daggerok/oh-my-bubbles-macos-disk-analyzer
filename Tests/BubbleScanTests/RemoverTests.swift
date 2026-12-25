@@ -261,6 +261,25 @@ import Testing
         #expect(remover.log.records().isEmpty)
     }
 
+    @Test("the flags on disk are asked again, whatever the scan said", arguments: [
+        (UInt32(SF_DATALESS), ProtectedKind.dataless), (UInt32(SF_RESTRICTED), .restricted),
+    ])
+    func flagsOnDiskAreRefused(flag: UInt32, kind: ProtectedKind) throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("data/a.bin", bytes: 100)
+        let path = fixture.path + "/data/a.bin"
+        var remover = remover(fixture)
+        remover.fileFlags = { _ in flag }
+        for mode in [RemovalMode.trash, .permanent] {
+            #expect(remover.remove([RemovalItem(path: path)], mode: mode)[0].error == kind.plain)
+            #expect(exists(path))
+        }
+        #expect(remover.log.records().isEmpty)
+        remover.fileFlags = { $0.st_flags }
+        #expect(remover.refusal(for: RemovalItem(path: path), mode: .trash) == nil)
+    }
+
     @Test func aChangedFileIdIsRefused() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

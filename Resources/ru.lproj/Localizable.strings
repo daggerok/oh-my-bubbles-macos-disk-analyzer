@@ -532,3 +532,10 @@
 "Do you want to delete %lld items from the Trash for good?|one" = "Вы хотите удалить %lld элемент из Корзины навсегда?";
 "Do you want to delete %lld items from the Trash for good?|few" = "Вы хотите удалить %lld элемента из Корзины навсегда?";
 "Do you want to delete %lld items from the Trash for good?|many" = "Вы хотите удалить %lld элементов из Корзины навсегда?";
+"This is a cloud drive: removing here removes it from the cloud and your other devices" = "Это облачный диск: удалённое здесь пропадёт из облака и с других ваших устройств";
+"This is inside a Photos library: remove pictures in Photos itself" = "Это внутри медиатеки Фото: удаляйте снимки в самом приложении Фото";
+"Part of a .photoslibrary package" = "Часть пакета .photoslibrary";
+"Looking for files that are only in iCloud..." = "Ищу файлы, которые есть только в iCloud...";
+"%lld things inside are only in iCloud, not on this Mac: they will be removed from iCloud too|one" = "%lld объект внутри есть только в iCloud, а не на этом Mac: он удалится и из iCloud";
+"%lld things inside are only in iCloud, not on this Mac: they will be removed from iCloud too|few" = "%lld объекта внутри есть только в iCloud, а не на этом Mac: они удалятся и из iCloud";
+"%lld things inside are only in iCloud, not on this Mac: they will be removed from iCloud too|many" = "%lld объектов внутри есть только в iCloud, а не на этом Mac: они удалятся и из iCloud";

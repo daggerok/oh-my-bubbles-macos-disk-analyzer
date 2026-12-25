@@ -513,3 +513,9 @@
 "%lld items could not be deleted|other" = "%lld items could not be deleted";
 "Do you want to delete %lld items from the Trash for good?|one" = "Do you want to delete %lld item from the Trash for good?";
 "Do you want to delete %lld items from the Trash for good?|other" = "Do you want to delete %lld items from the Trash for good?";
+"This is a cloud drive: removing here removes it from the cloud and your other devices" = "This is a cloud drive: removing here removes it from the cloud and your other devices";
+"This is inside a Photos library: remove pictures in Photos itself" = "This is inside a Photos library: remove pictures in Photos itself";
+"Part of a .photoslibrary package" = "Part of a .photoslibrary package";
+"Looking for files that are only in iCloud..." = "Looking for files that are only in iCloud...";
+"%lld things inside are only in iCloud, not on this Mac: they will be removed from iCloud too|one" = "%lld thing inside is only in iCloud, not on this Mac: it will be removed from iCloud too";
+"%lld things inside are only in iCloud, not on this Mac: they will be removed from iCloud too|other" = "%lld things inside are only in iCloud, not on this Mac: they will be removed from iCloud too";

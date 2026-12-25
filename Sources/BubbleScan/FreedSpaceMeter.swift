@@ -56,10 +56,9 @@ public enum FreedSpaceMeter {
             batch.removeAll()
             _ = reader.read(path: folder, into: &batch)
             for entry in batch.entries {
-                if entry.kind == .directory {
-                    if !entry.isMountPoint, !entry.isDataless { folders.append(folder + "/" + batch.name(of: entry)) }
-                } else {
-                    result.add(entry)
+                result.add(entry)
+                if entry.kind == .directory, !entry.isMountPoint, !entry.isDataless {
+                    folders.append(folder + "/" + batch.name(of: entry))
                 }
             }
         }

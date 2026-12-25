@@ -13,6 +13,7 @@ struct RemovalSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
             if request.step == 1 { first } else { second }
+            if !request.going.isEmpty { cloudNote }
             HStack {
                 if state.options.dryRun {
                     Label(tr("Dry run: nothing will be touched"), systemImage: "eye").font(.callout).foregroundStyle(.secondary)
@@ -23,7 +24,7 @@ struct RemovalSheet: View {
                 Button(request.step == 1 ? tr("Yes, I want to remove") : tr("Yes, I'm sure"), role: .destructive) {
                     if request.step == 1 { state.confirmFirst() } else { state.confirmSecond() }
                 }
-                .disabled(request.going.isEmpty || (request.step == 2 && !armed))
+                .disabled(request.going.isEmpty || (request.step == 2 && (!armed || state.removalMeasure == nil)))
             }
             .controlSize(.large)
             .padding(.top, 4)
@@ -37,6 +38,20 @@ struct RemovalSheet: View {
             armed = false
             try? await Task.sleep(for: .seconds(0.8))
             armed = true
+        }
+    }
+
+    /// A folder may hold files that are only in iCloud. The last button waits until the folder is walked, so this is
+    /// always said before anything goes
+    @ViewBuilder private var cloudNote: some View {
+        if let measure = state.removalMeasure {
+            if measure.inCloud > 0 {
+                Label(trn("%lld things inside are only in iCloud, not on this Mac: they will be removed from iCloud too", measure.inCloud), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if request.step == 2 {
+            Text(tr("Looking for files that are only in iCloud...")).font(.callout).foregroundStyle(.secondary)
         }
     }
 

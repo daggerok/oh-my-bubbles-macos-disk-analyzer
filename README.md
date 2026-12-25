@@ -158,7 +158,8 @@ there: a check box puts the row into the normal selection, and Remove asks twice
 - "You usually remove these": names you removed at least twice before; "Stop suggesting this name" forgets one
 - "Check first": your own files, like old installers in Downloads. Never checked for you
 - Never offered and refused everywhere, with the reason in plain words: macOS itself, Mail, Messages, passwords,
-  calendars and contacts, Safari and Photos data, the homes of app data and settings
+  calendars and contacts, Safari and Photos data, the homes of app data and settings, cloud drives, the inside of a
+  Photos library
 - Each row has a second line with the technical name and the path, and "Show on the picture"
 - Settings -> Removal -> "Preselect safe items" checks the safe rows when the panel opens. It is off unless you turn
   it on
@@ -209,7 +210,10 @@ scan or a removal. On a big disk the first search takes a while; later ones are 
 - "Delete permanently" in the first dialog removes for good and frees the space at once; no undo. If macOS stops
   halfway (a locked file, no rights), the app says "Partly deleted" and reads the folder again
 - Never removed: macOS itself, the standard folders (Applications, Library, your home, Desktop, Documents and the
-  like), anything protected by macOS, files in iCloud that are not on this Mac, the app itself. The card says why
+  like), anything protected by macOS, files in iCloud that are not on this Mac, all of iCloud Drive or
+  another cloud drive at once, files inside a Photos library, the app itself. The card says why
+- A folder inside a cloud drive can go, but the dialog warns that it goes from the cloud and your other devices too. When
+  a folder holds files that are only in iCloud, the dialog says how many before the last button works
 - Try it safely first: `oh-my-bubbles --dry-run` shows both dialogs and writes what it would do to the log, nothing
   is touched
 

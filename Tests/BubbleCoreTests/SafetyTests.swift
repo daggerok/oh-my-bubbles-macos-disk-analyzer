@@ -27,7 +27,14 @@ private let MB: Int64 = 1 << 20
         ("/Users/me/Library/Safari/History.db", .safari), ("/Users/me/Library/Photos", .photosData), ("/Users/me/.ssh/id_ed25519", .sshKeys),
         ("/Users/me/Library/Preferences", .preferences), ("/Users/me/Library/Application Support", .appData),
         ("/Users/me/Library/Containers", .appData), ("/Users/me/Library/Group Containers", .appData),
-        ("/Users/me/Library/Mobile Documents", .iCloudDrive), ("/System/Library", .system), ("/private/var/vm", .swap),
+        ("/Users/me/Library/Mobile Documents", .iCloudDrive),
+        ("/Users/me/Library/Mobile Documents/com~apple~CloudDocs", .iCloudDrive),
+        ("/System/Volumes/Data/Users/me/Library/Mobile Documents/com~apple~CloudDocs/", .iCloudDrive),
+        ("/Users/me/Library/CloudStorage", .cloudStorage), ("/Users/me/Library/CloudStorage/Dropbox", .cloudStorage),
+        ("/Users/me/Pictures/Photos Library.photoslibrary/originals/0/a.heic", .photosLibrary),
+        ("/Volumes/USB/Old.photoslibrary/database", .photosLibrary),
+        ("/Users/me/Library/Mobile Documents/com~apple~CloudDocs/Old.photoslibrary/originals", .photosLibrary),
+        ("/System/Library", .system), ("/private/var/vm", .swap),
     ])
     func essential(path: String, kind: ProtectedKind) {
         let verdict = policy.verdict(path: path)
@@ -61,6 +68,43 @@ private let MB: Int64 = 1 << 20
     func warned(path: String) {
         let verdict = policy.verdict(path: path)
         #expect(!verdict.isBlocked && verdict != .allowed, "\(path)")
+    }
+
+    @Test("things inside a cloud drive may go, but the dialog says they go from the cloud too", arguments: [
+        ("/Users/me/Library/Mobile Documents/com~apple~CloudDocs/old", ProtectedKind.iCloudDrive),
+        ("/Users/me/Library/Mobile Documents/com~apple~CloudDocs/project/.git", .iCloudDrive),
+        ("/Users/me/Library/CloudStorage/Dropbox/films/a.mkv", .cloudStorage),
+    ])
+    func insideCloud(path: String, kind: ProtectedKind) {
+        #expect(policy.verdict(path: path) == .warning(kind.plain), "\(path)")
+        #expect(policy.verdict(path: path, flags: .dataless) == .blocked(.dataless))
+    }
+
+    @Test("a listed entry keeps what the protection depends on") func stateFlags() {
+        var entry = RawEntry()
+        #expect(entry.stateFlags == [])
+        entry.isDataless = true
+        #expect(policy.verdict(path: "/Users/me/a", flags: entry.stateFlags) == .blocked(.dataless))
+        entry.isDataless = false
+        entry.isRestricted = true
+        #expect(policy.verdict(path: "/Users/me/a", flags: entry.stateFlags) == .blocked(.restricted))
+        entry.isRestricted = false
+        entry.kind = .symlink
+        entry.isSparse = true
+        #expect(entry.stateFlags == [.symlink, .sparse])
+    }
+
+    @Test("files and folders that are only in iCloud are counted") func inCloud() {
+        var freed = FreedSpace()
+        var entry = RawEntry()
+        freed.add(entry)
+        #expect(freed.inCloud == 0)
+        entry.isDataless = true
+        freed.add(entry)
+        entry.kind = .directory
+        freed.add(entry)
+        #expect(freed.inCloud == 2)
+        #expect(freed.files == 2)
     }
 
     @Test func flagsAndStateBlock() {

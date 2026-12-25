@@ -3,7 +3,7 @@
 public enum ProtectedKind: String, Sendable, CaseIterable {
     case notAPath, disk, notSingle, mountPoint, restricted, dataless, locked, readOnly
     case system, swap, systemStore, standardFolder, home, trash, appItself
-    case mail, messages, keychains, preferences, appData, iCloudDrive, calendarsContacts, safari, photosData, sshKeys
+    case mail, messages, keychains, preferences, appData, iCloudDrive, cloudStorage, calendarsContacts, safari, photosData, photosLibrary, sshKeys
 
     /// For a person who does not know how macOS is built
     public var plain: String {
@@ -29,9 +29,11 @@ public enum ProtectedKind: String, Sendable, CaseIterable {
         case .preferences: tr("Apps keep your settings here")
         case .appData: tr("Apps keep your data here: remove a single app's folder inside it, not the whole place")
         case .iCloudDrive: tr("This is iCloud Drive: removing here removes it from iCloud and your other devices")
+        case .cloudStorage: tr("This is a cloud drive: removing here removes it from the cloud and your other devices")
         case .calendarsContacts: tr("Your calendars and contacts live here")
         case .safari: tr("Safari keeps your bookmarks and history here")
         case .photosData: tr("Photos keeps what it knows about your pictures here")
+        case .photosLibrary: tr("This is inside a Photos library: remove pictures in Photos itself")
         case .sshKeys: tr("The keys you sign in to servers with live here")
         }
     }
@@ -60,9 +62,11 @@ public enum ProtectedKind: String, Sendable, CaseIterable {
         case .preferences: "~/Library/Preferences"
         case .appData: "~/Library/Application Support, Containers, Group Containers"
         case .iCloudDrive: "~/Library/Mobile Documents"
+        case .cloudStorage: "~/Library/CloudStorage"
         case .calendarsContacts: "~/Library/Calendars, AddressBook"
         case .safari: "~/Library/Safari"
         case .photosData: "~/Library/Photos"
+        case .photosLibrary: tr("Part of a .photoslibrary package")
         case .sshKeys: "~/.ssh"
         }
     }
