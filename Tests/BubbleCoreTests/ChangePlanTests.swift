@@ -65,7 +65,7 @@ struct ChangePlanStepTests {
 
     @Test("a small folder is read in full, a big one only its own list")
     func bySize() {
-        let plan = ChangePlan.plan([["home"], ["home", "notes"], ["home", "work", "lib"]], files: files)
+        let plan = ChangePlan.plan(.init(folders: [["home"], ["home", "notes"], ["home", "work", "lib"]]), files: files)
         #expect(plan == [
             ChangePlan.Step(path: ["home"], shallow: true), ChangePlan.Step(path: ["home", "notes"], shallow: false),
             ChangePlan.Step(path: ["home", "work", "lib"], shallow: true),
@@ -74,14 +74,27 @@ struct ChangePlanStepTests {
 
     @Test("what lies inside a folder read in full is not read twice")
     func covered() {
-        let plan = ChangePlan.plan([["home", "work", "app"], ["home", "work", "app", "src"]], files: files)
+        let plan = ChangePlan.plan(.init(folders: [["home", "work", "app"], ["home", "work", "app", "src"]]), files: files)
         #expect(plan == [ChangePlan.Step(path: ["home", "work", "app"], shallow: false)])
     }
 
     @Test("a folder the picture does not know is found through its nearest known parent")
     func unknown() {
-        #expect(ChangePlan.plan([["home", "work", "new", "deep"]], files: files) == [ChangePlan.Step(path: ["home", "work"], shallow: true)])
-        #expect(ChangePlan.plan([["home", "notes", "new"]], files: files) == [ChangePlan.Step(path: ["home", "notes"], shallow: false)])
-        #expect(ChangePlan.plan([[]], files: files) == [ChangePlan.Step(path: [], shallow: true)])
+        #expect(ChangePlan.plan(.init(folders: [["home", "work", "new", "deep"]]), files: files) == [ChangePlan.Step(path: ["home", "work"], shallow: true)])
+        #expect(ChangePlan.plan(.init(folders: [["home", "notes", "new"]]), files: files) == [ChangePlan.Step(path: ["home", "notes"], shallow: false)])
+        #expect(ChangePlan.plan(.init(folders: [[]]), files: files) == [ChangePlan.Step(path: [], shallow: true)])
+    }
+
+    @Test("a folder macOS wants read with everything below is read in full whatever its size")
+    func whole() {
+        #expect(ChangePlan.plan(.init(whole: [["home", "work"]]), files: files) == [ChangePlan.Step(path: ["home", "work"], shallow: false)])
+        // it covers what was reported inside it, the big folder above keeps its own step
+        let plan = ChangePlan.plan(.init(folders: [["home"], ["home", "work", "lib"]], whole: [["home", "work"]]), files: files)
+        #expect(plan == [ChangePlan.Step(path: ["home"], shallow: true), ChangePlan.Step(path: ["home", "work"], shallow: false)])
+        // reported both ways: in full wins
+        #expect(ChangePlan.plan(.init(folders: [["home", "work"]], whole: [["home", "work"]]), files: files)
+            == [ChangePlan.Step(path: ["home", "work"], shallow: false)])
+        // not in the picture: the list of its parent shows it as new, and a new folder is read in full
+        #expect(ChangePlan.plan(.init(whole: [["home", "work", "new"]]), files: files) == [ChangePlan.Step(path: ["home", "work"], shallow: true)])
     }
 }

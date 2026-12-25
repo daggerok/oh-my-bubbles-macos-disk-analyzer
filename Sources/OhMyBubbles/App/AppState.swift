@@ -203,8 +203,8 @@ final class AppState {
     @ObservationIgnored private var lastSave = Date.distantPast
     @ObservationIgnored private var unsaved = false
     @ObservationIgnored var watcher: ChangeWatcher?
-    @ObservationIgnored var pendingChanges = Set<[String]>()
-    @ObservationIgnored var applyingChanges = Set<[String]>()
+    @ObservationIgnored var pendingChanges = ChangePlan.Changes()
+    @ObservationIgnored var applyingChanges = ChangePlan.Changes()
     /// The last event the watcher delivered, the one being applied, and the one the picture is true up to
     @ObservationIgnored var seenEvent: UInt64 = 0
     @ObservationIgnored var applyingEvent: UInt64 = 0
@@ -576,8 +576,8 @@ final class AppState {
             pictureIsOld = false
             // a full scan covers every change reported so far
             applyingEvent = ChangeWatcher.currentEvent
-            applyingChanges = []
-            pendingChanges = []
+            applyingChanges = ChangePlan.Changes()
+            pendingChanges = ChangePlan.Changes()
             liveRun = false
         }
         generation += 1
@@ -703,7 +703,7 @@ final class AppState {
             shallowQueue = []
             // what was being followed is not in the picture yet: it waits for the next round
             pendingChanges.formUnion(applyingChanges)
-            applyingChanges = []
+            applyingChanges = ChangePlan.Changes()
             applyingEvent = 0
             liveRun = false
             if let box = working {
@@ -788,7 +788,7 @@ final class AppState {
             // an old picture missed changes: its event stays where it is, so the next launch still knows
             if applyingEvent > 0, !pictureIsOld { appliedEvent = applyingEvent }
             applyingEvent = 0
-            applyingChanges = []
+            applyingChanges = ChangePlan.Changes()
             let quiet = liveRun
             roundStarted = nil
             lastRoundQuiet = quiet

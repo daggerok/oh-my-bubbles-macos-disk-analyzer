@@ -35,14 +35,35 @@ public enum ChangePlan {
         }
     }
 
+    /// The folders reported so far, as components below the scan root
+    public struct Changes: Equatable, Sendable {
+        /// Their own list changed
+        public var folders: Set<[String]>
+        /// Anything below them may have changed: read in full whatever their size
+        public var whole: Set<[String]>
+
+        public init(folders: Set<[String]> = [], whole: Set<[String]> = []) {
+            self.folders = folders
+            self.whole = whole
+        }
+
+        public var isEmpty: Bool { folders.isEmpty && whole.isEmpty }
+        public var count: Int { folders.union(whole).count }
+
+        public mutating func formUnion(_ other: Changes) {
+            folders.formUnion(other.folders)
+            whole.formUnion(other.whole)
+        }
+    }
+
     /// What to read for these changed folders. `files` tells how many files the picture has below a folder, nil
     /// when it does not know the folder (it is new: its nearest known parent gets its list read)
-    public static func plan(_ changed: Set<[String]>, files: ([String]) -> Int?) -> [Step] {
+    public static func plan(_ changes: Changes, files: ([String]) -> Int?) -> [Step] {
         var deep = Set<[String]>()
         var shallow = Set<[String]>()
-        for path in changed {
+        for path in changes.folders.union(changes.whole) {
             if let count = files(path) {
-                if count <= small { deep.insert(path) } else { shallow.insert(path) }
+                if count <= small || changes.whole.contains(path) { deep.insert(path) } else { shallow.insert(path) }
             } else {
                 // not in the picture yet: the list of the nearest folder that is shows it, and reads it in full
                 var known = path
