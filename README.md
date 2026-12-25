@@ -204,7 +204,8 @@ scan or a removal. On a big disk the first search takes a while; later ones are 
   cancel in both
 - By default the item moves to the Trash and keeps its full path there: `/Users/you/Downloads/old` lands in
   `~/.Trash/Users/you/Downloads/old`, so you always see where it was. Nothing else is written into the Trash. If that
-  place in the Trash is taken, the app refuses and says so: empty the Trash or move the old one first
+  place in the Trash is taken, the app refuses and says so: empty the Trash or move the old one first. An item on an
+  external disk goes to the Trash of that disk, which the app creates when the disk has none
 - Undo (the button in the message, or Cmd-Z) puts the last removal back. What could not be put back stays in the
   Trash and in the list, so you can try again. A window opened on one folder undoes only removals inside that folder
 - "Delete permanently" in the first dialog removes for good and frees the space at once; no undo. If macOS stops
@@ -375,7 +376,8 @@ make clean      # removes .build and dist
 - Before a pull request: `swift build -c release`, `swift test`, `make smoke`, `make memcheck`. GitHub CI
   (`.github/workflows/ci.yml`, macOS 26) runs the same on every pull request, plus a check that two builds signed
   with one certificate keep the same designated requirement (`scripts/release-sign-check.sh`)
-- Removal tests run only inside `.build/test-fixtures` with a made-up Trash (`--trash-root`), never on real files
+- Removal tests run only inside `.build/test-fixtures` with a made-up Trash (`--trash-root`), never on real files.
+  Tests of external volumes make small disk images there, mount them in `/Volumes` and detach them at the end
 - The launcher passes a path as one word, `--open=<path>`: AppKit takes a bare word for a document to open and then
   shows no window at all
 - Options of the app binary for checks and benchmarks (`dist/Oh my Bubbles.app/Contents/MacOS/OhMyBubbles ...`):

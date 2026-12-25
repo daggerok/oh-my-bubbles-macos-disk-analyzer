@@ -11,6 +11,9 @@ struct Fixture {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
+    /// The files of a test volume that is mounted already. It is detached, never `remove`d
+    init(volume: String) { root = URL(filePath: volume, directoryHint: .isDirectory) }
+
     var path: String { root.path(percentEncoded: false).trimmingSuffix("/") }
 
     func url(_ relative: String) -> URL { root.appending(path: relative) }

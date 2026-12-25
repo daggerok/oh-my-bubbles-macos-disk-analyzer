@@ -175,6 +175,13 @@ public struct Remover: Sendable {
 
     private func move(_ path: String, to target: String, below folder: String, created: inout [String]) -> String? {
         var status = stat()
+        if let shared = TrashPath.shared(of: folder), lstat(shared, &status) != 0 {
+            guard mkdir(shared, 0o700) == 0 else {
+                return tr("Cannot create %@: %@", shared, String(cString: strerror(errno)))
+            }
+            // the mode macOS gives it. FAT and ExFAT keep no modes: there it stays as it is
+            chmod(shared, 0o1311)
+        }
         for parent in [folder] + TrashPath.parents(of: target, below: folder) where lstat(parent, &status) != 0 {
             guard mkdir(parent, 0o700) == 0 else {
                 let reason = String(cString: strerror(errno))
@@ -185,13 +192,25 @@ public struct Remover: Sendable {
             if parent != folder { created.append(parent) }
         }
         // never overwrites: fails when something appeared at the target meanwhile
-        guard renamex_np(path, target, UInt32(RENAME_EXCL)) == 0 else {
-            let reason = String(cString: strerror(errno))
+        let failure = Self.rename(path, to: target)
+        guard failure == 0 else {
+            let reason = String(cString: strerror(failure))
             for made in created.reversed() { rmdir(made) }
             created = []
             return reason
         }
         return nil
+    }
+
+    /// Moves without overwriting. Returns 0 or the errno
+    private static func rename(_ path: String, to target: String) -> Int32 {
+        if renamex_np(path, target, UInt32(RENAME_EXCL)) == 0 { return 0 }
+        guard errno == ENOTSUP else { return errno }
+        // ExFAT cannot refuse an existing target by itself: looked at right before the plain rename instead
+        var status = stat()
+        if lstat(target, &status) == 0 { return EEXIST }
+        guard errno == ENOENT else { return errno }
+        return Darwin.rename(path, target) == 0 ? 0 : errno
     }
 
     public var canUndo: Bool { !dryRun && !lastUndoable().isEmpty }
@@ -220,8 +239,9 @@ public struct Remover: Sendable {
                 } else if !dryRun {
                     try? FileManager.default.createDirectory(
                         atPath: ProtectionPolicy.parent(of: record.original), withIntermediateDirectories: true)
-                    if renamex_np(trash, record.original, UInt32(RENAME_EXCL)) != 0 {
-                        outcome.error = String(cString: strerror(errno))
+                    let failure = Self.rename(trash, to: record.original)
+                    if failure != 0 {
+                        outcome.error = String(cString: strerror(failure))
                     } else {
                         // only the folders this removal created, and only when nothing else moved in
                         for made in record.createdFolders.reversed() { rmdir(made) }

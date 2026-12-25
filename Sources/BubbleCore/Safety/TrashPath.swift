@@ -17,6 +17,13 @@ public enum TrashPath {
     /// With a made-up Trash folder (tests, `--trash-root`): the same rule under that folder
     public static func target(original: String, trashRoot: String) -> String { trashRoot + original }
 
+    /// The folder all users of another volume share for their Trashes, nil when `root` is not inside one.
+    /// A volume nobody trashed anything on yet does not have it
+    public static func shared(of root: String) -> String? {
+        let parent = ProtectionPolicy.parent(of: root)
+        return parent.hasSuffix("/.Trashes") ? parent : nil
+    }
+
     public static func isBootVolume(_ mount: String) -> Bool { mount == "/" || mount == PathDisplay.dataVolume }
 
     /// Folders between `root` (not included) and `target` (not included), outermost first

@@ -41,13 +41,16 @@ extension AppState {
         guard watcher == nil, started else { return }
         let root = rootPath
         let watcher = ChangeWatcher(root: root, since: since) { [weak self] batch in
-            let folders = batch.folders.compactMap { path -> [String]? in
-                guard let components = ChangePlan.components(of: path, root: root, dataVolume: PathDisplay.dataVolume),
-                    !ChangePlan.isNoise(components, bundleID: AppIdentity.bundleID)
-                else { return nil }
-                return components
+            func followed(_ paths: [String]) -> Set<[String]> {
+                Set(paths.compactMap { path in
+                    guard let components = ChangePlan.components(of: path, root: root, dataVolume: PathDisplay.dataVolume),
+                        !ChangePlan.isNoise(components, bundleID: AppIdentity.bundleID)
+                    else { return nil }
+                    return components
+                })
             }
-            Task { @MainActor in self?.changesArrived(folders, batch: batch) }
+            let changes = ChangePlan.Changes(folders: followed(batch.folders), whole: followed(batch.wholeFolders))
+            Task { @MainActor in self?.changesArrived(changes, batch: batch) }
         }
         guard watcher.start() else { return }
         self.watcher = watcher
@@ -62,13 +65,13 @@ extension AppState {
         watcher = nil
         liveTimer?.invalidate()
         liveTimer = nil
-        pendingChanges = []
+        pendingChanges = ChangePlan.Changes()
         catchingUp = false
     }
 
-    private func changesArrived(_ folders: [[String]], batch: ChangeWatcher.Batch) {
+    private func changesArrived(_ changes: ChangePlan.Changes, batch: ChangeWatcher.Batch) {
         guard watcher != nil else { return }
-        pendingChanges.formUnion(folders)
+        pendingChanges.formUnion(changes)
         seenEvent = max(seenEvent, batch.lastEvent)
         if catchingUp {
             if batch.needsFullScan || pendingChanges.count > ChangePlan.fullScanAbove {
@@ -87,7 +90,7 @@ extension AppState {
         FileHandle.standardError.write(Data("catch up: \(pendingChanges.count) changed folders, full scan \(fullScan)\n".utf8))
         if fullScan {
             let count = pendingChanges.count
-            pendingChanges = []
+            pendingChanges = ChangePlan.Changes()
             scanOrKeep(why: "catch up after the launch: \(count) changed folders (limit \(ChangePlan.fullScanAbove)), dropped events, or no end of the history in 20 s")
         } else if pendingChanges.isEmpty {
             justFinished = true
@@ -112,7 +115,7 @@ extension AppState {
         FileHandle.standardError.write(Data("changes: \(pendingChanges.count) folders, quiet \(quiet)\n".utf8))
         applyingChanges = pendingChanges
         applyingEvent = seenEvent
-        pendingChanges = []
+        pendingChanges = ChangePlan.Changes()
         liveRun = quiet
         let steps = ChangePlan.plan(applyingChanges) { path in
             (readTree { tree -> Int? in
@@ -122,7 +125,7 @@ extension AppState {
         }
         FileHandle.standardError.write(Data("plan: \(steps.count) folders, \(steps.filter(\.shallow).count) of them list only\n".utf8))
         if steps.count > ChangePlan.fullScanAbovePlanned {
-            applyingChanges = []
+            applyingChanges = ChangePlan.Changes()
             applyingEvent = 0
             liveRun = false
             scanOrKeep(why: "\(steps.count) folders to read again (limit \(ChangePlan.fullScanAbovePlanned))")

@@ -82,13 +82,13 @@ public final class BulkDirectoryReader {
             var entry = UnsafeRawPointer(buffer)
             for _ in 0..<count {
                 let length = Int(entry.loadUnaligned(as: UInt32.self))
-                parse(entry, into: &batch)
+                parse(entry, of: descriptor, into: &batch)
                 entry += length
             }
         }
     }
 
-    private func parse(_ start: UnsafeRawPointer, into batch: inout DirectoryBatch) {
+    private func parse(_ start: UnsafeRawPointer, of descriptor: Int32, into batch: inout DirectoryBatch) {
         var field = start + 4
         func take<T>(_ type: T.Type) -> T {
             defer { field += MemoryLayout<T>.size }
@@ -143,6 +143,15 @@ public final class BulkDirectoryReader {
         case Self.typeRegular: raw.kind = .file
         case Self.typeSymlink: raw.kind = .symlink
         default: raw.kind = .other
+        }
+        // FAT32 leaves the allocated size out of its answer, only stat knows it there. Every other file system
+        // answers, so no scan of them pays for this call
+        if raw.kind != .directory, raw.logical > 0, file & Self.fileAllocSize == 0, let start = name.baseAddress {
+            var status = stat()
+            // the name ends with a zero in the buffer
+            if fstatat(descriptor, start.assumingMemoryBound(to: CChar.self), &status, AT_SYMLINK_NOFOLLOW) == 0 {
+                raw.allocated = Int64(status.st_blocks) * 512
+            }
         }
         batch.append(raw, name: name)
     }

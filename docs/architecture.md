@@ -15,7 +15,8 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
 - `Navigation/History`, `Format/ByteFormat`, `Format/PathDisplay`, `Safety/LimitedMode`
 
 ## BubbleScan - Darwin calls
-- `BulkDirectoryReader` one `getattrlistbulk` call per few hundred entries, with the APFS extras
+- `BulkDirectoryReader` one `getattrlistbulk` call per few hundred entries, with the APFS extras. FAT32 leaves the
+  allocated size out of its answer: there, and only there, one `fstatat` per file
 - `ScanEngine` 8 plain threads share one stack of folders; the tree sits behind one lock; the UI asks for
   snapshots, progress and what every thread is reading
 - `ScanCache` the last tree, LZFSE, in the user's Caches folder; `VolumeInfo`; `FullDiskAccess`
@@ -87,7 +88,8 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
   also everything that happened while the app was closed. The id is written next to the cache (`event-<volume>.txt`)
 - `BubbleCore/Changes/ChangePlan` (pure) turns reported folders into steps: a folder with at most 5000 files is read
   again in full, of a bigger one only its own list is read (`shallow`): the scan skips the folders the picture already
-  has and they keep their content. Noise (temporary folders, the app's own files) is left out. Too many steps and a
+  has and they keep their content. A folder macOS merged many events into (`MustScanSubDirs`: read it with everything
+  below) is read in full whatever its size. Noise (temporary folders, the app's own files) is left out. Too many steps and a
   full scan is the faster answer
 - `FileTree.graft` puts a folder read again into the tree in place (new records at the end, old ones unreachable);
   a round of rescans works on a tree of its own (`TreeBox`) and shows it once. `compacted()` drops the leftovers when
