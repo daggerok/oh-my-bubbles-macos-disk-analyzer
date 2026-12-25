@@ -185,6 +185,35 @@ private func builder() -> TreeBuilder { TreeBuilder(tree: FileTree(rootPath: "/r
         damaged[4] = 99
         #expect(FileTree(decoding: damaged) == nil)
     }
+
+    @Test("a cache with a loop is not taken: a walk over it would never end")
+    func cacheWithALoop() {
+        var b = builder()
+        let dirs = b.commit(directory: 0, batch: batch([("sub", folder(10))]))
+        _ = b.commit(directory: dirs[0].node, batch: batch([("f", file(1, MB))]))
+        b.finish(at: 1_800_000_000)
+        let sub = Int(dirs[0].node)
+        let inner = Int(b.tree.childStart[sub])
+
+        var ownParent = b.tree
+        ownParent.parent[sub] = UInt32(sub)
+        #expect(FileTree(decoding: ownParent.encoded()) == nil)
+
+        var listsItself = b.tree
+        listsItself.childStart[sub] = UInt32(sub)
+        #expect(FileTree(decoding: listsItself.encoded()) == nil)
+
+        var listsTheRoot = b.tree
+        listsTheRoot.childStart[sub] = 0
+        #expect(FileTree(decoding: listsTheRoot.encoded()) == nil)
+
+        // not listed by anyone, but walking up from it goes round
+        var leftover = b.tree
+        leftover.childStart[sub] = FileTree.none
+        leftover.childCount[sub] = 0
+        leftover.parent[inner] = UInt32(inner)
+        #expect(FileTree(decoding: leftover.encoded()) == nil)
+    }
 }
 
 @Suite struct PathDisplayTests {

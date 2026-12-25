@@ -381,7 +381,7 @@ make clean      # removes .build and dist
 - The launcher passes a path as one word, `--open=<path>`: AppKit takes a bare word for a document to open and then
   shows no window at all
 - Options of the app binary for checks and benchmarks (`dist/Oh my Bubbles.app/Contents/MacOS/OhMyBubbles ...`):
-  `--root <folder>` scan that folder with its own cache, `--smoke <folder>` the smoke run, `--out <file>` where a
+  `--root <folder>` scan that folder (no saved picture: only the whole disk has one), `--smoke <folder>` the smoke run, `--out <file>` where a
   report goes, `--demo <name>` draws a prepared state (for example `usage`, `select`, `remove`), `--trash-root <folder>`
   a made-up Trash, `--path a/b` start inside, `--slow <x>` and `--freeze <0..1>` slow or stop the animations,
   `--quit-after <s>`, `--report-start`, `--bench-canvas`
@@ -415,6 +415,8 @@ The first release comes when the app is tested and the owner says so
 
 - Every release is signed with one self-signed certificate. The same certificate means the same designated
   requirement, so macOS keeps Full Disk Access after an update. It is not a paid Apple Developer ID
+- `install.sh` installs only an app signed with this certificate: it holds its fingerprint (`REQUIREMENT`). A new
+  certificate needs the new fingerprint there, the Release run prints it as `requirement:`
 - It lives in two repo secrets, `RELEASE_CERT_P12` (the p12 in base64) and `RELEASE_CERT_PASSWORD`, and in a private
   copy of the maintainer (a password manager or the macOS Keychain). It is never committed
 - It was made once with `scripts/make-release-cert.sh`, which prints the two `gh secret set` commands. The script

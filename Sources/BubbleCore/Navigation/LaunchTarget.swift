@@ -1,3 +1,5 @@
+import Darwin
+
 /// What `oh-my-bubbles <path>` asks for (owner request R26): a folder becomes the first bubble the way the disk is,
 /// a file becomes one bubble that cannot be opened, anything else starts the app as without a path and says so
 public enum LaunchTarget: Sendable, Equatable {
@@ -18,6 +20,14 @@ public enum LaunchTarget: Sendable, Equatable {
         case .file: return .file(path)
         case nil: return .invalid(given)
         }
+    }
+
+    /// The path with every link worked out, the way the disk has it: the scan never follows a link, and Foundation
+    /// writes /private/tmp as /tmp, which is one. Unchanged when nothing is there
+    public static func realPath(_ path: String) -> String {
+        guard let resolved = realpath(path, nil) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     /// `~` and `~/x` are the home folder, a relative path starts in `folder`; `.` and `..` are worked out and a

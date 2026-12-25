@@ -296,6 +296,26 @@ import Testing
         #expect(exists(path))
     }
 
+    @Test("a link is judged by the disk it lies on, not by what it points to")
+    func aLinkIsNotFollowed() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let files = FileManager.default
+        try files.createSymbolicLink(atPath: fixture.path + "/system", withDestinationPath: "/usr/bin/true")
+        try files.createSymbolicLink(atPath: fixture.path + "/broken", withDestinationPath: fixture.path + "/nothing")
+        var remover = Remover(
+            policy: ProtectionPolicy(home: fixture.path, appPath: "/nowhere"),
+            log: RemovalLog(folder: fixture.path + "/log"), home: fixture.path)
+        remover.allowedRoot = fixture.path
+        for name in ["/system", "/broken"] {
+            let item = RemovalItem(path: fixture.path + name)
+            // only asked, nothing is moved: the Trash here is the real one of the volume
+            #expect(remover.refusal(for: item, mode: .trash) == nil, "\(name)")
+            #expect(remover.refusal(for: item, mode: .permanent) == nil, "\(name)")
+            #expect(remover.trashTarget(for: item.path) != nil, "\(name)")
+        }
+    }
+
     @Test func nothingOutsideTheAllowedFolderIsTouched() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

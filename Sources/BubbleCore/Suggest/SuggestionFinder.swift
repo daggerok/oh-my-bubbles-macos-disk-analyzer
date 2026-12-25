@@ -169,6 +169,31 @@ public enum SuggestionFinder {
             }
         }
 
+        // the project is as fresh as the newest thing anywhere in it that is not a build folder: an edit deep inside
+        // does not change the date of the folders above it
+        var freshness: [UInt32: UInt32] = [:]
+        func newestInside(_ folder: UInt32) -> UInt32 {
+            if let known = freshness[folder] { return known }
+            var order = [folder]
+            var head = 0
+            while head < order.count {
+                for child in tree.children(of: order[head])
+                where tree.flags(of: child).contains(.directory) && !buildNames.contains(tree.name(of: child)) && freshness[child] == nil {
+                    order.append(child)
+                }
+                head += 1
+            }
+            // deepest first, so every folder below is known already
+            for current in order.reversed() {
+                var newest: UInt32 = 0
+                for child in tree.children(of: current) where !buildNames.contains(tree.name(of: child)) {
+                    newest = max(newest, tree.mtime[Int(child)], freshness[child] ?? 0)
+                }
+                freshness[current] = newest
+            }
+            return freshness[folder] ?? 0
+        }
+
         // build folders of projects nobody touched for a month, and names the user usually removes
         let usual = Dictionary(context.usual.map { ($0.name, $0.times) }, uniquingKeysWith: max)
         var stack: [(UInt32, Int)] = folders(of: home)
@@ -177,10 +202,7 @@ public enum SuggestionFinder {
         while let (folder, depth) = stack.popLast() {
             guard !tree.flags(of: folder).contains(.package) else { continue }
             let children = tree.children(of: folder)
-            // the project is as fresh as the newest thing in it that is not a build folder
-            var newest: UInt32 = 0
-            for child in children where !buildNames.contains(tree.name(of: child)) { newest = max(newest, tree.mtime[Int(child)]) }
-            let stale = untouched(since: newest)
+            let stale = untouched(since: newestInside(folder))
             for child in children where !tree.flags(of: child).contains(.aggregate) {
                 let name = tree.name(of: child)
                 let isFolder = tree.flags(of: child).contains(.directory)

@@ -130,8 +130,8 @@ Three targets, one direction of dependencies: `OhMyBubbles` -> `BubbleScan` -> `
   clones of one another count once), what it frees, and which copy stays under a `KeepRule`; `HashCache` knows a file
   by id, size and time
 - `BubbleScan/DuplicateScanner`: same size -> SHA-256 of the first and last 64 KB -> SHA-256 of the whole file
-  (CryptoKit, read in 1 MB pieces, files on one storage are read once), in parallel at utility priority, stoppable at
-  any file; hashes are kept in `hashes-<volume>.json` of the cache folder
+  (CryptoKit, read in 1 MB pieces, files on one storage are read once), by one reader at the lowest priority for processor and disk,
+  stoppable at any file; hashes are kept in `hashes-<volume>.json` of the cache folder
 - `CloneMerger.replace(copy:withCloneOf:)`: byte compare, `clonefile` next to the copy, the copy's own metadata, then
   one atomic `rename`
 - The app side (`App/Duplicates.swift`) runs the search after a loud scan and at most every ten minutes during quiet

@@ -81,26 +81,32 @@ public struct Remover: Sendable {
     /// Where `path` would land in the Trash, nil when its volume cannot be told
     public func trashTarget(for path: String) -> String? {
         if let trashRoot { return TrashPath.target(original: path, trashRoot: trashRoot) }
-        var info = statfs()
-        guard statfs(path, &info) == 0 else { return nil }
+        guard var info = volume(of: path) else { return nil }
         let mount = withUnsafeBytes(of: &info.f_mntonname) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
         return TrashPath.target(original: path, mount: mount, home: home, uid: uid)
     }
 
     private func trashFolder(for path: String) -> String? {
         if let trashRoot { return trashRoot }
-        var info = statfs()
-        guard statfs(path, &info) == 0 else { return nil }
+        guard var info = volume(of: path) else { return nil }
         let mount = withUnsafeBytes(of: &info.f_mntonname) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
         return TrashPath.root(mount: mount, home: home, uid: uid)
+    }
+
+    /// The volume the item itself lies on. `statfs` follows a link, so a link is asked about through its folder:
+    /// what it points to may be on another disk, or nowhere at all
+    private func volume(of path: String) -> statfs? {
+        var status = stat()
+        let isLink = lstat(path, &status) == 0 && status.st_mode & S_IFMT == S_IFLNK
+        var info = statfs()
+        return statfs(isLink ? ProtectionPolicy.parent(of: path) : path, &info) == 0 ? info : nil
     }
 
     /// Why this item will not be removed, nil when it can be. Asked by the second dialog and again by `remove`
     public func refusal(for item: RemovalItem, mode: RemovalMode) -> String? {
         let path = item.path
         if let allowedRoot, !path.hasPrefix(allowedRoot + "/") { return tr("Outside %@: never removed in this mode", allowedRoot) }
-        var info = statfs()
-        let readOnly = statfs(path, &info) == 0 && info.f_flags & UInt32(MNT_RDONLY) != 0
+        let readOnly = volume(of: path).map { $0.f_flags & UInt32(MNT_RDONLY) != 0 } ?? false
         if case .blocked(let kind) = policy.verdict(path: path, flags: item.flags, readOnlyVolume: readOnly) { return kind.plain }
         var status = stat()
         guard lstat(path, &status) == 0 else { return tr("No longer there") }

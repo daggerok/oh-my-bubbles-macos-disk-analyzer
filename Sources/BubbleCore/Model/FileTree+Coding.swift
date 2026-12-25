@@ -76,6 +76,7 @@ extension FileTree {
             if UInt64(nameStart[node]) + UInt64(nameLength[node]) > nameBytes { return nil }
             if node > 0, parent[node] >= nodes { return nil }
         }
+        guard Self.isTree(parent: parent, childStart: childStart, childCount: childCount) else { return nil }
         self.rootPath = rootPath
         self.volumeUUID = volumeUUID
         self.scannedAt = scannedAt
@@ -92,5 +93,37 @@ extension FileTree {
         self.mtime = mtime
         self.items = items
         self.names = names
+    }
+
+    /// No loop, neither down the child lists nor up the parents: a walk over a damaged cache would never end
+    private static func isTree(parent: [UInt32], childStart: [UInt32], childCount: [UInt32]) -> Bool {
+        guard parent[0] == none else { return false }
+        var listed = [Bool](repeating: false, count: parent.count)
+        listed[0] = true
+        var queue: [UInt32] = [0]
+        var head = 0
+        while head < queue.count {
+            let node = queue[head]
+            head += 1
+            let start = childStart[Int(node)]
+            guard start != none else { continue }
+            for child in start..<start + childCount[Int(node)] {
+                guard !listed[Int(child)], parent[Int(child)] == node else { return false }
+                listed[Int(child)] = true
+                queue.append(child)
+            }
+        }
+        // records no list leads to (left behind by a graft) must still reach the root when walked up
+        var walked = listed
+        for node in parent.indices where !walked[node] {
+            var trail: Set<Int> = []
+            var current = node
+            while !walked[current] {
+                guard trail.insert(current).inserted, parent[current] != none else { return false }
+                current = Int(parent[current])
+            }
+            for step in trail { walked[step] = true }
+        }
+        return true
     }
 }
