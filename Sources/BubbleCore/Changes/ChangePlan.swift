@@ -19,10 +19,16 @@ public enum ChangePlan {
     }
 
     /// A whole-disk scan starts by itself only when there is no picture at all, or the user turned "Refresh the
-    /// picture automatically" on (owner request R27; off by default)
-    public static func overflow(hasPicture: Bool, automatic: Bool) -> Overflow {
-        hasPicture && !automatic ? .keepAndTell : .scanAll
+    /// picture automatically" on (owner request R27; off by default). `sinceWholeScan`: seconds since the last one
+    /// ended, nil when there was none in this launch; right after one the picture is only marked old, or a disk
+    /// that is always busy would be read whole again and again
+    public static func overflow(hasPicture: Bool, automatic: Bool, sinceWholeScan: Double? = nil) -> Overflow {
+        guard hasPicture else { return .scanAll }
+        return automatic && (sinceWholeScan ?? .infinity) >= wholeScanPause ? .scanAll : .keepAndTell
     }
+
+    /// Seconds between the end of a whole-disk scan and the next one that may start by itself
+    public static let wholeScanPause: Double = 600
 
     public struct Step: Equatable, Sendable {
         public var path: [String]

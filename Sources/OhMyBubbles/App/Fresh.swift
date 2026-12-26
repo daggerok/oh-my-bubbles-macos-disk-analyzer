@@ -79,7 +79,7 @@ extension AppState {
             } else if batch.historyDone {
                 finishCatchUp(fullScan: false)
             }
-        } else if batch.needsFullScan, !scanning {
+        } else if batch.needsFullScan, pictureAge.eventsDropped(reading: scanning || grafting) {
             scanOrKeep(why: "the file system dropped events")
         }
     }

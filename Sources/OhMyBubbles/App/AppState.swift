@@ -116,7 +116,10 @@ final class AppState {
     }
     /// More changed on the disk than following could take in, and no scan was started for it: the status line says
     /// the picture is old until the user scans
-    var pictureIsOld = false
+    var pictureIsOld: Bool { pictureAge.isOld }
+    var pictureAge = PictureAge()
+    /// When the last whole-disk scan ended, finished or stopped
+    @ObservationIgnored private var wholeScanEnded: Date?
     /// The first round after a launch reads what changed while the app was closed, whether the window shows or not
     @ObservationIgnored var catchUpWaits = false
     @ObservationIgnored private var scannedOnce = false
@@ -410,14 +413,18 @@ final class AppState {
     /// only when there is no picture or the user allowed that; else the picture stays and is marked old.
     /// One line for whoever started the app from a terminal says which it was and why
     func scanOrKeep(why: String) {
-        let choice = ChangePlan.overflow(hasPicture: cached != nil, automatic: refreshesAutomatically)
+        let choice = ChangePlan.overflow(
+            hasPicture: cached != nil, automatic: refreshesAutomatically,
+            sinceWholeScan: wholeScanEnded.map { Date().timeIntervalSince($0) })
         FileHandle.standardError.write(Data("whole-disk refresh asked: \(why) -> \(choice == .scanAll ? "scanning" : "kept the picture, marked old")\n".utf8))
         switch choice {
         case .scanAll:
+            // until that scan is done the picture misses something: a stop must not make it look true
+            if cached != nil { pictureAge.markOld() }
             // the first scan of a launch goes through the question of access; a later one is a plain rescan
             if scannedOnce { rescanAll() } else { decideAccess() }
         case .keepAndTell:
-            pictureIsOld = true
+            pictureAge.markOld()
             if keepsFresh, options.demo == nil || options.demo == "live", !options.smoke { startWatching(since: nil) }
         }
     }
@@ -573,10 +580,10 @@ final class AppState {
         self.scope = scope
         scopeKeeps = keeps
         if scope == nil {
-            pictureIsOld = false
-            // a full scan covers every change reported so far
+            pictureAge.wholeScanStarted()
+            // a full scan covers every change reported so far; stopped, it gives them back
             applyingEvent = ChangeWatcher.currentEvent
-            applyingChanges = ChangePlan.Changes()
+            applyingChanges.formUnion(pendingChanges)
             pendingChanges = ChangePlan.Changes()
             liveRun = false
         }
@@ -686,6 +693,7 @@ final class AppState {
             roundSteps += 1
         }
         activity = ScanEngine.Activity.none
+        if scope == nil { wholeScanEnded = Date() }
         justFinished = !liveRun
         Task {
             try? await Task.sleep(for: .seconds(3))
@@ -696,6 +704,7 @@ final class AppState {
             "scan \(complete ? "finished" : "stopped"): \(progress.entries) entries, \(progress.directories) folders, \(progress.bytes) bytes, \(progress.unreadable) unreadable, \(String(format: "%.1f", Date().timeIntervalSince(scanStarted ?? Date()))) s, \(Preferences.effectiveThreads) threads\n".utf8))
         guard complete else {
             // stopped: what was read stays on screen without the pulse, nothing is cached
+            pictureAge.scanStopped(wholeDisk: scope == nil)
             if scope != nil { self.engine = nil }
             roundStarted = nil
             scope = nil
@@ -811,6 +820,12 @@ final class AppState {
         detailOrder = []
         rebuild(animated: true)
         if case .folder(let path, _) = history.current { loadDetail(path) }
+        // last: the answer may start the next scan. The picture is true up to the event its round started from,
+        // what was dropped came later
+        if nothingQueued, !scanning, !grafting, pictureAge.roundFinished() {
+            justFinished = false
+            scanOrKeep(why: "the file system dropped events during a scan")
+        }
     }
 
     private func saveCache(_ tree: FileTree) {
