@@ -7,17 +7,22 @@ struct PictureAgeTests {
     @Test("events dropped while nothing is read are answered at once")
     func idle() {
         var age = PictureAge()
-        #expect(age.eventsDropped(reading: false))
-        #expect(!age.roundFinished())
+        let answer1 = age.eventsDropped(reading: false)
+        #expect(answer1)
+        let answer2 = age.roundFinished()
+        #expect(!answer2)
     }
 
     @Test("events dropped in the middle of a scan are answered when it is over, once")
     func whileReading() {
         var age = PictureAge()
-        #expect(!age.eventsDropped(reading: true))
+        let answer3 = age.eventsDropped(reading: true)
+        #expect(!answer3)
         #expect(!age.isOld)
-        #expect(age.roundFinished())
-        #expect(!age.roundFinished())
+        let answer4 = age.roundFinished()
+        #expect(answer4)
+        let answer5 = age.roundFinished()
+        #expect(!answer5)
     }
 
     @Test("a whole-disk scan covers what was dropped before it, not what is dropped during it")
@@ -27,10 +32,12 @@ struct PictureAgeTests {
         _ = age.eventsDropped(reading: true)
         age.wholeScanStarted()
         #expect(!age.isOld)
-        #expect(!age.roundFinished())
+        let answer6 = age.roundFinished()
+        #expect(!answer6)
         age.wholeScanStarted()
         _ = age.eventsDropped(reading: true)
-        #expect(age.roundFinished())
+        let answer7 = age.roundFinished()
+        #expect(answer7)
     }
 
     @Test("a stopped scan leaves the picture as old as it was, and old when events were dropped")
@@ -51,7 +58,8 @@ struct PictureAgeTests {
         _ = dropped.eventsDropped(reading: true)
         dropped.scanStopped(wholeDisk: false)
         #expect(dropped.isOld)
-        #expect(!dropped.roundFinished())
+        let answer8 = dropped.roundFinished()
+        #expect(!answer8)
 
         var fresh = PictureAge()
         fresh.wholeScanStarted()
@@ -64,7 +72,8 @@ struct PictureAgeTests {
         var age = PictureAge()
         age.markOld()
         age.wholeScanStarted()
-        #expect(!age.roundFinished())
+        let answer9 = age.roundFinished()
+        #expect(!answer9)
         age.scanStopped(wholeDisk: false)
         #expect(!age.isOld)
     }
