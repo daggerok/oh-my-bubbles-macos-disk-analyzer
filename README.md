@@ -129,7 +129,8 @@ Bubbles, then quit and open the app again. Settings -> Scanning -> "Limited mode
 - After the app was closed it asks macOS what changed meanwhile and reads only those folders, quietly
 - The app never starts a scan of the whole disk by itself (only when there is no picture yet). When too much changed
   to catch up, the line says "Scanned 13 h ago · not refreshed since - Cmd-Shift-R scans again" and waits for you.
-  Settings -> Scanning -> "Refresh the picture automatically" lets it scan by itself again (off unless you turn it on)
+  Settings -> Scanning -> "Refresh the picture automatically" lets it scan by itself again (off unless you turn it on),
+  but not within 10 minutes after the last scan of the whole disk: until then the line only says the picture is old
 - Settings -> Scanning -> "Follow changes on the disk" turns the following off: then the picture changes only when
   you scan
 
