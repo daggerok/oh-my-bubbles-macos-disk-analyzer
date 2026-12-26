@@ -453,5 +453,3 @@ make clean      # удаляет .build и dist
 - Вернуть сохранённую копию в секреты:
   `base64 -i release-cert.p12 | gh secret set RELEASE_CERT_P12` и
   `gh secret set RELEASE_CERT_PASSWORD < release-cert.password`
-
-Лицензия: MIT

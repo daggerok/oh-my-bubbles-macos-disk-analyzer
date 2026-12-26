@@ -431,5 +431,3 @@ The first release comes when the app is tested and the owner says so
 - Put a saved copy back into the secrets:
   `base64 -i release-cert.p12 | gh secret set RELEASE_CERT_P12` and
   `gh secret set RELEASE_CERT_PASSWORD < release-cert.password`
-
-License: MIT
